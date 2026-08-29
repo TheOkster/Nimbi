@@ -53,7 +53,7 @@ internal static class SqliteGameWriter
         command.CommandText = """
             INSERT INTO copies(
               id, game_id, source_id, external_id, platform_id, storefront_id, format,
-              playtime_minutes, last_played, added_at, completion_percent,
+              playtime_seconds, last_played, added_at, completion_percent,
               achievements_unlocked, achievements_total)
             VALUES (
               $id, $gameId, $sourceId, $externalId, $platformId, $storefrontId, $format,
@@ -65,7 +65,7 @@ internal static class SqliteGameWriter
               platform_id = excluded.platform_id,
               storefront_id = excluded.storefront_id,
               format = excluded.format,
-              playtime_minutes = excluded.playtime_minutes,
+              playtime_seconds = excluded.playtime_seconds,
               last_played = excluded.last_played,
               added_at = excluded.added_at,
               completion_percent = excluded.completion_percent,
@@ -79,7 +79,7 @@ internal static class SqliteGameWriter
         command.Parameters.AddWithValue("$platformId", copy.PlatformId);
         command.Parameters.AddWithValue("$storefrontId", copy.StorefrontId);
         command.Parameters.AddWithValue("$format", copy.Format is null ? DBNull.Value : copy.Format.Value.ToString());
-        command.Parameters.AddWithValue("$playtime", copy.PlaytimeMinutes);
+        command.Parameters.AddWithValue("$playtime", copy.PlaytimeSeconds);
         command.Parameters.AddWithValue("$lastPlayed", SqliteJson.FormatDateTime(copy.LastPlayed));
         command.Parameters.AddWithValue("$addedAt", copy.AddedAt.UtcDateTime.ToString("O"));
         command.Parameters.AddWithValue("$completion", (object?)copy.CompletionPercent ?? DBNull.Value);
@@ -102,7 +102,7 @@ internal static class SqliteGameWriter
             command.Transaction = tx;
             command.CommandText = """
                 UPDATE copies SET
-                  playtime_minutes = $playtime,
+                  playtime_seconds = $playtime,
                   last_played = COALESCE($lastPlayed, last_played),
                   format = COALESCE(format, $format),
                   completion_percent = COALESCE($completion, completion_percent),
@@ -111,7 +111,7 @@ internal static class SqliteGameWriter
                 WHERE id = $id;
                 """;
             command.Parameters.AddWithValue("$id", copyId.ToString());
-            command.Parameters.AddWithValue("$playtime", imported.PlaytimeMinutes);
+            command.Parameters.AddWithValue("$playtime", imported.PlaytimeSeconds);
             command.Parameters.AddWithValue("$lastPlayed", SqliteJson.FormatDateTime(imported.LastPlayed));
             command.Parameters.AddWithValue("$format", imported.Format is null ? DBNull.Value : imported.Format.Value.ToString());
             command.Parameters.AddWithValue("$completion", (object?)imported.CompletionPercent ?? DBNull.Value);

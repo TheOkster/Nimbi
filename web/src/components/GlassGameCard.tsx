@@ -28,7 +28,7 @@ export function GlassGameCard({ game }: { game: GameSummary }) {
         <div className="glass-status">
           <div className="playtime-row">
             <img src="/assets/icons/clock-stroke.svg" alt="" width={12} height={12} />
-            {formatPlaytime(game.playtimeMinutes)}
+            {formatPlaytime(game.playtimeSeconds)}
           </div>
           <StatusPill status={game.status} />
           {game.genres[0] && <span className="pill">{game.genres[0]}</span>}

@@ -23,7 +23,7 @@ export function GameCard({ game }: { game: GameSummary }) {
         <div className="meta-divider" />
         <span>
           <img src="/assets/icons/clock.svg" alt="" width={14} height={14} />
-          {formatPlaytime(game.playtimeMinutes)}
+          {formatPlaytime(game.playtimeSeconds)}
         </span>
       </div>
     </Link>

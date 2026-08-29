@@ -12,15 +12,6 @@ internal static class SqliteJson
         Converters = { new JsonStringEnumConverter() }
     };
 
-    public static string SerializeStrings(IReadOnlyList<string> values)
-        => JsonSerializer.Serialize(values, Options);
-
-    public static IReadOnlyList<string> DeserializeStrings(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return [];
-        return JsonSerializer.Deserialize<List<string>>(json, Options) ?? [];
-    }
-
     public static object FormatDateTime(DateTimeOffset? value)
         => value is null ? DBNull.Value : value.Value.UtcDateTime.ToString("O");
 

@@ -50,7 +50,7 @@ public sealed class GameLibraryService(
         filtered = query.Sort switch
         {
             LibrarySort.Title => filtered.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase),
-            LibrarySort.Playtime => filtered.OrderByDescending(game => game.PlaytimeMinutes),
+            LibrarySort.Playtime => filtered.OrderByDescending(game => game.PlaytimeSeconds),
             LibrarySort.LastPlayed => filtered.OrderByDescending(game => game.LastPlayed ?? DateTimeOffset.MinValue),
             _ => filtered.OrderByDescending(game => game.AddedAt ?? DateTimeOffset.MinValue)
         };
@@ -131,7 +131,7 @@ public sealed class GameLibraryService(
         game.Publishers,
         game.Genres,
         game.ReleaseDate,
-        game.PlaytimeMinutes,
+        game.PlaytimeSeconds,
         game.LastPlayed,
         game.AddedAt,
         AggregateAchievements(game),
@@ -158,7 +158,7 @@ public sealed class GameLibraryService(
             game.Publishers,
             game.Genres,
             game.ReleaseDate,
-            game.PlaytimeMinutes,
+            game.PlaytimeSeconds,
             game.LastPlayed,
             game.AddedAt,
             AverageCompletion(game),
@@ -190,7 +190,7 @@ public sealed class GameLibraryService(
             catalog.Platform(copy.PlatformId),
             catalog.Storefront(copy.StorefrontId),
             copy.Format,
-            copy.PlaytimeMinutes,
+            copy.PlaytimeSeconds,
             copy.LastPlayed,
             copy.AddedAt,
             copy.CompletionPercent,

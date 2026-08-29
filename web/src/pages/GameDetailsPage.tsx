@@ -154,7 +154,7 @@ export function GameDetailsPage() {
                     <span>Completion</span>
                   </div>
                   <div className="metric">
-                    <strong>{formatPlaytimeLong(game.playtimeMinutes)}</strong>
+                    <strong>{formatPlaytimeLong(game.playtimeSeconds)}</strong>
                     <span>Playtime</span>
                   </div>
                   <div className="metric">

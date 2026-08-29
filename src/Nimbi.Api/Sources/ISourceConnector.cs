@@ -28,7 +28,7 @@ public sealed record ImportedCopy(
     string PlatformId,
     string StorefrontId,
     CopyFormat? Format,
-    int PlaytimeMinutes,
+    long PlaytimeSeconds,
     DateTimeOffset? LastPlayed,
     DateTimeOffset AddedAt,
     string? ExternalId,

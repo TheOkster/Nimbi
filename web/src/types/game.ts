@@ -51,7 +51,7 @@ export interface GameCopy {
   platform: CatalogItem;
   storefront: CatalogItem;
   format: CopyFormat | null;
-  playtimeMinutes: number;
+  playtimeSeconds: number;
   lastPlayed: string | null;
   addedAt: string;
   completionPercent: number | null;
@@ -75,7 +75,7 @@ export interface GameSummary {
   publishers: string[];
   genres: string[];
   releaseDate: string | null;
-  playtimeMinutes: number;
+  playtimeSeconds: number;
   lastPlayed: string | null;
   addedAt: string | null;
   achievements: AchievementProgress | null;

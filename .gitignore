@@ -9,7 +9,4 @@ dist/
 web/public/assets/tmp/
 src/Nimbi.Api/Data/nimbi.db
 src/Nimbi.Api/Data/nimbi.db-*
-src/Nimbi.Api/Data/*.user.json
-src/Nimbi.Api/Data/*.overlay.json
-src/Nimbi.Api/Data/*.migrated
 src/Nimbi.Api/Data/*.tmp

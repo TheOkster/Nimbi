@@ -38,7 +38,7 @@ public sealed record GameCopy
     public required string PlatformId { get; init; }
     public required string StorefrontId { get; init; }
     public CopyFormat? Format { get; init; }
-    public int PlaytimeMinutes { get; init; }
+    public long PlaytimeSeconds { get; init; }
     public DateTimeOffset? LastPlayed { get; init; }
     public required DateTimeOffset AddedAt { get; init; }
     public int? CompletionPercent { get; init; }
@@ -59,7 +59,7 @@ public sealed record Game
     public IReadOnlyList<GameCopy> Copies { get; init; } = [];
 
     [JsonIgnore]
-    public int PlaytimeMinutes => Copies.Sum(copy => copy.PlaytimeMinutes);
+    public long PlaytimeSeconds => Copies.Sum(copy => copy.PlaytimeSeconds);
 
     [JsonIgnore]
     public DateTimeOffset? LastPlayed

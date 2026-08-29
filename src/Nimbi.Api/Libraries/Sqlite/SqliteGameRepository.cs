@@ -142,7 +142,7 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
             {
                 command.CommandText = """
                     SELECT id, game_id, source_id, external_id, platform_id, storefront_id, format,
-                           playtime_minutes, last_played, added_at, completion_percent,
+                           playtime_seconds, last_played, added_at, completion_percent,
                            achievements_unlocked, achievements_total
                     FROM copies;
                     """;
@@ -151,7 +151,7 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
             {
                 command.CommandText = """
                     SELECT id, game_id, source_id, external_id, platform_id, storefront_id, format,
-                           playtime_minutes, last_played, added_at, completion_percent,
+                           playtime_seconds, last_played, added_at, completion_percent,
                            achievements_unlocked, achievements_total
                     FROM copies
                     WHERE game_id = $gameId;
@@ -173,7 +173,7 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
                     PlatformId = reader.GetString(4),
                     StorefrontId = reader.GetString(5),
                     Format = ParseFormat(reader.IsDBNull(6) ? null : reader.GetString(6)),
-                    PlaytimeMinutes = reader.GetInt32(7),
+                    PlaytimeSeconds = reader.GetInt64(7),
                     LastPlayed = SqliteJson.ParseDateTime(reader.IsDBNull(8) ? null : reader.GetString(8)),
                     AddedAt = DateTimeOffset.Parse(reader.GetString(9)),
                     CompletionPercent = reader.IsDBNull(10) ? null : reader.GetInt32(10),
@@ -268,7 +268,7 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
                     PlatformId = title.Copy.PlatformId,
                     StorefrontId = title.Copy.StorefrontId,
                     Format = title.Copy.Format,
-                    PlaytimeMinutes = title.Copy.PlaytimeMinutes,
+                    PlaytimeSeconds = title.Copy.PlaytimeSeconds,
                     LastPlayed = title.Copy.LastPlayed,
                     AddedAt = title.Copy.AddedAt,
                     CompletionPercent = title.Copy.CompletionPercent,

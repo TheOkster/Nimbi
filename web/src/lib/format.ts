@@ -1,12 +1,14 @@
-export function formatPlaytime(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
+export function formatPlaytime(seconds: number): string {
+  const totalMinutes = Math.floor(Math.max(0, seconds) / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const remaining = totalMinutes % 60;
   return `${String(hours).padStart(2, "0")}:${String(remaining).padStart(2, "0")}`;
 }
 
-export function formatPlaytimeLong(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
+export function formatPlaytimeLong(seconds: number): string {
+  const totalMinutes = Math.floor(Math.max(0, seconds) / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const remaining = totalMinutes % 60;
   return `${hours}h ${remaining}m`;
 }
 
