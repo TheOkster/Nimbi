@@ -10,7 +10,8 @@ public interface IGameLibraryService
 
 public sealed class GameLibraryService(
     IGameRepository games,
-    ILibraryCatalog catalog) : IGameLibraryService
+    ILibraryCatalog catalog,
+    IAchievementStore achievements) : IGameLibraryService
 {
     public async Task<LibraryResponse> QueryAsync(LibraryQuery query, CancellationToken cancellationToken)
     {
@@ -54,14 +55,21 @@ public sealed class GameLibraryService(
             _ => filtered.OrderByDescending(game => game.AddedAt ?? DateTimeOffset.MinValue)
         };
 
-        var results = filtered.Select(ToSummary).ToList();
+        var results = filtered.Select(game => ToSummary(game)).ToList();
         return new LibraryResponse(results.Count, results, BuildFacets());
     }
 
     public async Task<GameDetails?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
         var game = await games.GetAsync(id, cancellationToken);
-        return game is null ? null : ToDetails(game);
+        if (game is null)
+        {
+            return null;
+        }
+
+        var copyIds = game.Copies.Select(copy => copy.Id).ToList();
+        var achievementRows = await achievements.ListByCopyIdsAsync(copyIds, cancellationToken);
+        return ToDetails(game, achievementRows);
     }
 
     private static bool MatchesSearch(Game game, string term)
@@ -130,36 +138,49 @@ public sealed class GameLibraryService(
         game.Copies
             .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
             .ThenByDescending(copy => copy.AddedAt)
-            .Select(ToCopyDto)
+            .Select(copy => ToCopyDto(copy, []))
             .ToList());
 
-    private GameDetails ToDetails(Game game) => new(
-        game.Id,
-        game.Title,
-        game.Artwork,
-        catalog.Status(game.User.StatusId),
-        game.Developers,
-        game.Publishers,
-        game.Genres,
-        game.ReleaseDate,
-        game.PlaytimeMinutes,
-        game.LastPlayed,
-        game.AddedAt,
-        AverageCompletion(game),
-        game.User.Notes,
-        game.User.Rating,
-        game.User.Tags,
-        AggregateAchievements(game),
-        game.Copies
-            .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
-            .ThenByDescending(copy => copy.AddedAt)
-            .Select(ToCopyDto)
-            .ToList());
-
-    private GameCopyDto ToCopyDto(GameCopy copy)
+    private GameDetails ToDetails(
+        Game game,
+        IReadOnlyList<CopyAchievement> achievementRows)
     {
-        var progress = copy.TotalAchievementCount is int total
-            ? new AchievementProgress(copy.UnlockedAchievementCount, total)
+        var achievementsByCopy = achievementRows
+            .GroupBy(item => item.CopyId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<CopyAchievement>)group.ToList());
+
+        return new GameDetails(
+            game.Id,
+            game.Title,
+            game.Artwork,
+            catalog.Status(game.User.StatusId),
+            game.Developers,
+            game.Publishers,
+            game.Genres,
+            game.ReleaseDate,
+            game.PlaytimeMinutes,
+            game.LastPlayed,
+            game.AddedAt,
+            AverageCompletion(game),
+            game.User.Notes,
+            game.User.Rating,
+            game.User.Tags,
+            AggregateAchievements(game),
+            game.Copies
+                .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
+                .ThenByDescending(copy => copy.AddedAt)
+                .Select(copy => ToCopyDto(
+                    copy,
+                    achievementsByCopy.GetValueOrDefault(copy.Id) ?? []))
+                .ToList());
+    }
+
+    private GameCopyDto ToCopyDto(
+        GameCopy copy,
+        IReadOnlyList<CopyAchievement> achievementRows)
+    {
+        var progress = copy.AchievementsTotal is int total
+            ? new AchievementProgress(copy.AchievementsUnlocked ?? 0, total)
             : null;
 
         return new GameCopyDto(
@@ -174,13 +195,15 @@ public sealed class GameLibraryService(
             copy.AddedAt,
             copy.CompletionPercent,
             progress,
-            copy.Achievements,
-            copy.PlaySessions.Select(session => new PlaySessionDto(
-                session.StartedAt,
-                (int)session.Duration.TotalMinutes,
-                session.Note,
-                session.CopyId,
-                catalog.Source(copy.SourceId).Label)).ToList());
+            achievementRows
+                .Select(item => new Achievement(
+                    item.Id,
+                    item.Name,
+                    item.Description,
+                    item.Unlocked,
+                    item.PercentComplete,
+                    item.UnlockedAt))
+                .ToList());
     }
 
     private static AchievementProgress? AggregateAchievements(Game game)
@@ -191,13 +214,13 @@ public sealed class GameLibraryService(
 
         foreach (var copy in game.Copies)
         {
-            if (copy.TotalAchievementCount is not int copyTotal)
+            if (copy.AchievementsTotal is not int copyTotal)
             {
                 continue;
             }
 
             any = true;
-            unlocked += copy.UnlockedAchievementCount;
+            unlocked += copy.AchievementsUnlocked ?? 0;
             total += copyTotal;
         }
 

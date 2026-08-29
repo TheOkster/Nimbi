@@ -79,17 +79,26 @@ public sealed class SteamConnectionService(
             throw new SteamImportException("Connect Steam before syncing.", "denied");
         }
 
-        var titles = await connector.ImportAsync(document.Steam.SteamId64, cancellationToken);
-        var libraryPrivate = titles.Count == 0;
-        var merged = libraryPrivate
-            ? new LibraryImportResult(0, 0, 0)
-            : await library.MergeImportedAsync(connector.SourceId, titles, cancellationToken);
+        var owned = await webApi.GetOwnedGamesAsync(document.Steam.SteamId64, cancellationToken);
+        if (!owned.GameListVisible)
+        {
+            var hidden = document.Steam with
+            {
+                LastSyncedAt = DateTimeOffset.UtcNow,
+                LibraryPrivate = true
+            };
+            await connections.SaveAsync(document with { Steam = hidden }, cancellationToken);
+            return new SteamSyncResult(0, 0, hidden.ImportedGameCount, hidden.LastSyncedAt!.Value, true);
+        }
+
+        var titles = connector.MapOwnedGames(owned.Games);
+        var merged = await library.MergeImportedAsync(connector.SourceId, titles, cancellationToken);
 
         var updated = document.Steam with
         {
             LastSyncedAt = DateTimeOffset.UtcNow,
             ImportedGameCount = merged.Imported,
-            LibraryPrivate = libraryPrivate
+            LibraryPrivate = false
         };
         await connections.SaveAsync(document with { Steam = updated }, cancellationToken);
 
@@ -98,7 +107,7 @@ public sealed class SteamConnectionService(
             merged.Updated,
             merged.Imported,
             updated.LastSyncedAt!.Value,
-            libraryPrivate);
+            false);
     }
 
     public async Task DisconnectAsync(CancellationToken cancellationToken)

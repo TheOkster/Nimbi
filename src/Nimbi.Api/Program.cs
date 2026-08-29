@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using Nimbi.Api.Libraries;
+using Nimbi.Api.Libraries.Sqlite;
 using Nimbi.Api.Models;
 using Nimbi.Api.Sources.Steam;
 
@@ -21,14 +22,13 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod());
 });
 
-builder.Services.AddSingleton<ICatalogStore, FileCatalogStore>();
+builder.Services.AddSingleton<NimbiDb>();
+builder.Services.AddSingleton<ICatalogStore, SqliteCatalogStore>();
 builder.Services.AddSingleton<ILibraryCatalog, LibraryCatalog>();
-builder.Services.AddSingleton<SeedGameRepository>();
-builder.Services.AddSingleton<ILibraryOverlayStore, FileLibraryOverlayStore>();
-builder.Services.AddSingleton<OverlayGameRepository>();
-builder.Services.AddSingleton<IGameRepository>(services => services.GetRequiredService<OverlayGameRepository>());
+builder.Services.AddSingleton<IGameRepository, SqliteGameRepository>();
+builder.Services.AddSingleton<IAchievementStore, SqliteAchievementStore>();
 builder.Services.AddSingleton<IGameLibraryService, GameLibraryService>();
-builder.Services.AddSingleton<ISteamConnectionStore, FileSteamConnectionStore>();
+builder.Services.AddSingleton<ISteamConnectionStore, SqliteSteamConnectionStore>();
 builder.Services.AddSingleton<SteamOpenIdState>();
 builder.Services.AddHttpClient<SteamOpenIdClient>(ConfigureSteamClient);
 builder.Services.AddHttpClient<SteamCommunityClient>(client =>
@@ -45,6 +45,8 @@ builder.Services.AddSingleton<SteamConnector>();
 builder.Services.AddSingleton<SteamConnectionService>();
 
 var app = builder.Build();
+
+app.Services.GetRequiredService<NimbiDb>().EnsureInitialized();
 
 app.UseCors();
 

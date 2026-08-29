@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Nimbi.Api.Models;
 
 public sealed record Artwork(string? CoverUrl, string? HeroUrl)
@@ -19,11 +21,14 @@ public sealed record Achievement(
     int PercentComplete,
     DateTimeOffset? UnlockedAt);
 
-public sealed record PlaySession(
-    DateTimeOffset StartedAt,
-    TimeSpan Duration,
-    string? Note,
-    Guid CopyId);
+public sealed record CopyAchievement(
+    Guid CopyId,
+    string Id,
+    string Name,
+    string Description,
+    bool Unlocked,
+    int PercentComplete,
+    DateTimeOffset? UnlockedAt);
 
 public sealed record GameCopy
 {
@@ -39,14 +44,6 @@ public sealed record GameCopy
     public int? CompletionPercent { get; init; }
     public int? AchievementsUnlocked { get; init; }
     public int? AchievementsTotal { get; init; }
-    public IReadOnlyList<Achievement> Achievements { get; init; } = [];
-    public IReadOnlyList<PlaySession> PlaySessions { get; init; } = [];
-
-    public int UnlockedAchievementCount =>
-        AchievementsUnlocked ?? Achievements.Count(item => item.Unlocked);
-
-    public int? TotalAchievementCount =>
-        AchievementsTotal ?? (Achievements.Count == 0 ? null : Achievements.Count);
 }
 
 public sealed record Game
@@ -61,8 +58,10 @@ public sealed record Game
     public required UserLibraryState User { get; init; }
     public IReadOnlyList<GameCopy> Copies { get; init; } = [];
 
+    [JsonIgnore]
     public int PlaytimeMinutes => Copies.Sum(copy => copy.PlaytimeMinutes);
 
+    [JsonIgnore]
     public DateTimeOffset? LastPlayed
     {
         get
@@ -75,10 +74,12 @@ public sealed record Game
         }
     }
 
+    [JsonIgnore]
     public DateTimeOffset? AddedAt => Copies.Count == 0
         ? null
         : Copies.Min(copy => copy.AddedAt);
 
+    [JsonIgnore]
     public GameCopy? PrimaryCopy => Copies
         .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
         .ThenByDescending(copy => copy.AddedAt)

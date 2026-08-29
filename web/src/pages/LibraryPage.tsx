@@ -100,7 +100,15 @@ export function LibraryPage() {
         {error && <p className="error-state">{error}</p>}
         {!error && loading && <p className="loading-state">Loading library…</p>}
         {!error && !loading && games.length === 0 && (
-          <p className="empty-state">No games match these filters.</p>
+          <p className="empty-state">
+            {debouncedSearch.trim() ||
+            platforms.length > 0 ||
+            sources.length > 0 ||
+            formats.length > 0 ||
+            statuses.length > 0
+              ? "No games match these filters."
+              : "Your library is empty. Connect Steam in the sidebar to import games."}
+          </p>
         )}
         {!error && !loading && games.length > 0 && view === "grid" && (
           <section className="game-grid">

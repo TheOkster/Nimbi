@@ -15,7 +15,6 @@ import { joinList, primaryCopy, releaseYear } from "../types/game";
 const tabs: { id: DetailsTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "progress", label: "Progress" },
-  { id: "sessions", label: "Play sessions" },
   { id: "achievements", label: "Achievements" },
   { id: "notes", label: "Notes" }
 ];
@@ -129,9 +128,6 @@ export function GameDetailsPage() {
               </div>
             </div>
             <div className="hero-actions">
-              <button className="primary-btn" type="button">
-                Continue Playing
-              </button>
               <button className="ghost-btn" type="button">
                 Edit Game
               </button>
@@ -222,7 +218,6 @@ export function GameDetailsPage() {
           </div>
         )}
 
-        {tab === "sessions" && <SessionsPanel copies={game.copies} />}
         {tab === "achievements" && <AchievementsPanel game={game} />}
         {tab === "notes" && <NotesPanel game={game} />}
       </main>
@@ -278,30 +273,6 @@ function CopiesPanel({ copies }: { copies: GameCopy[] }) {
   );
 }
 
-function SessionsPanel({ copies }: { copies: GameCopy[] }) {
-  const sessions = copies.flatMap((copy) => copy.playSessions);
-
-  return (
-    <section className="panel">
-      <div className="panel-header">
-        <h2>Play sessions</h2>
-      </div>
-      {sessions.length === 0 && <p className="notes-copy">No play sessions logged yet.</p>}
-      {sessions.map((session) => (
-        <div className="achievement-row" key={`${session.copyId}-${session.startedAt}`}>
-          <div>
-            <p>{formatLastPlayed(session.startedAt)}</p>
-            <small>
-              {session.sourceLabel} · {formatPlaytimeLong(session.durationMinutes)}
-              {session.note ? ` — ${session.note}` : ""}
-            </small>
-          </div>
-        </div>
-      ))}
-    </section>
-  );
-}
-
 function AchievementsPanel({ game }: { game: GameDetails }) {
   const achievements = useMemo(
     () => game.copies.flatMap((copy) => copy.achievementList.map((item) => ({ copy, item }))),
@@ -324,6 +295,7 @@ function AchievementsPanel({ game }: { game: GameDetails }) {
       <div className="progress-bar thin">
         <span style={{ width: `${percent}%` }} />
       </div>
+      {achievements.length === 0 && <p className="notes-copy">No achievements imported yet.</p>}
       {achievements.map(({ copy, item }) => (
         <div className="achievement-row" key={`${copy.id}-${item.id}`}>
           <span className="achievement-icon">{item.unlocked ? "🏆" : "◇"}</span>

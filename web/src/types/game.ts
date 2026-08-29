@@ -1,7 +1,7 @@
 export type CopyFormat = "Digital" | "Physical";
 export type LibrarySort = "RecentlyAdded" | "Title" | "Playtime" | "LastPlayed";
 export type LibraryView = "grid" | "list";
-export type DetailsTab = "overview" | "progress" | "sessions" | "achievements" | "notes";
+export type DetailsTab = "overview" | "progress" | "achievements" | "notes";
 
 export interface FilterOption {
   id: string;
@@ -44,14 +44,6 @@ export interface Achievement {
   unlockedAt: string | null;
 }
 
-export interface PlaySession {
-  startedAt: string;
-  durationMinutes: number;
-  note: string | null;
-  copyId: string;
-  sourceLabel: string;
-}
-
 export interface GameCopy {
   id: string;
   source: CatalogItem;
@@ -65,7 +57,6 @@ export interface GameCopy {
   completionPercent: number | null;
   achievements: AchievementProgress | null;
   achievementList: Achievement[];
-  playSessions: PlaySession[];
 }
 
 export interface LibraryFacets {

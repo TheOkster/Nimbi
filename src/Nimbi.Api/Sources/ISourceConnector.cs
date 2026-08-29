@@ -4,7 +4,8 @@ namespace Nimbi.Api.Sources;
 
 /// <summary>
 /// A store or launcher that can contribute copies into the library.
-/// Importers return source-owned data only — never user notes, ratings, or status.
+/// Importers return source-owned data only — never user notes, ratings, status,
+/// or achievement lists.
 /// </summary>
 public interface ISourceConnector
 {
@@ -33,11 +34,4 @@ public sealed record ImportedCopy(
     string? ExternalId,
     int? CompletionPercent,
     int? AchievementsUnlocked,
-    int? AchievementsTotal,
-    IReadOnlyList<Achievement> Achievements,
-    IReadOnlyList<ImportedPlaySession> PlaySessions);
-
-public sealed record ImportedPlaySession(
-    DateTimeOffset StartedAt,
-    TimeSpan Duration,
-    string? Note);
+    int? AchievementsTotal);

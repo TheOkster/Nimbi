@@ -14,7 +14,7 @@ public sealed class SteamWebApiClient(HttpClient http, IOptions<SteamOptions> op
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.WebApiKey);
 
-    public async Task<IReadOnlyList<SteamOwnedGame>> GetOwnedGamesAsync(
+    public async Task<SteamOwnedLibrary> GetOwnedGamesAsync(
         string steamId64,
         CancellationToken cancellationToken)
     {
@@ -46,15 +46,26 @@ public sealed class SteamWebApiClient(HttpClient http, IOptions<SteamOptions> op
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
         var parsed = await JsonSerializer.DeserializeAsync<SteamOwnedGamesEnvelope>(stream, JsonOptions, cancellationToken);
-        return parsed?.Response?.Games ?? [];
+        var body = parsed?.Response;
+        if (body?.GameCount is null)
+        {
+            return SteamOwnedLibrary.Hidden;
+        }
+
+        return new SteamOwnedLibrary(true, body.Games ?? []);
     }
+}
+
+public sealed record SteamOwnedLibrary(bool GameListVisible, IReadOnlyList<SteamOwnedGame> Games)
+{
+    public static SteamOwnedLibrary Hidden { get; } = new(false, []);
 }
 
 public sealed record SteamOwnedGamesEnvelope(
     [property: JsonPropertyName("response")] SteamOwnedGamesResponse? Response);
 
 public sealed record SteamOwnedGamesResponse(
-    [property: JsonPropertyName("game_count")] int GameCount,
+    [property: JsonPropertyName("game_count")] int? GameCount,
     [property: JsonPropertyName("games")] IReadOnlyList<SteamOwnedGame>? Games);
 
 public sealed record SteamOwnedGame(

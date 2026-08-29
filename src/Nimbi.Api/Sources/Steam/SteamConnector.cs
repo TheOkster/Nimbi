@@ -11,17 +11,15 @@ public sealed class SteamConnector(SteamWebApiClient webApi) : ISourceConnector
         string externalAccountId,
         CancellationToken cancellationToken)
     {
-        var games = await webApi.GetOwnedGamesAsync(externalAccountId, cancellationToken);
-        if (games.Count == 0)
-        {
-            return [];
-        }
+        var owned = await webApi.GetOwnedGamesAsync(externalAccountId, cancellationToken);
+        return MapOwnedGames(owned.Games);
+    }
 
-        return games
+    public IReadOnlyList<ImportedTitle> MapOwnedGames(IReadOnlyList<SteamOwnedGame> games) =>
+        games
             .Where(game => game.AppId > 0 && !string.IsNullOrWhiteSpace(game.Name))
             .Select(ToImported)
             .ToList();
-    }
 
     private static ImportedTitle ToImported(SteamOwnedGame game)
     {
@@ -51,8 +49,6 @@ public sealed class SteamConnector(SteamWebApiClient webApi) : ISourceConnector
                 appId,
                 null,
                 null,
-                null,
-                [],
-                []));
+                null));
     }
 }

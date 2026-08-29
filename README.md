@@ -4,15 +4,15 @@ A multi-source game library: C# API and TypeScript React client. The UI matches 
 
 ## Domain
 
-A **Game** is the canonical title in your library (metadata, artwork, user status/notes). A **GameCopy** is one owned instance from one source on one platform, with that source’s playtime, achievements, and external id.
+A **Game** is the canonical title in your library (metadata, artwork, user status/notes). A **GameCopy** is one owned instance from one source on one platform, with that source’s playtime and external id. Achievement lists are stored separately, keyed by copy.
 
-**Platform** (Switch, PC, PS5, …), **Source** (Steam, Nintendo, …), **Storefront** (eShop, GOG, …), and **Completion status** are catalogs, not enums. Shipped values live in `src/Nimbi.Api/Data/catalogs.defaults.json`; custom entries are appended via the catalog API and stored in `catalogs.user.json`. `ISourceConnector` is the import seam: connectors return source-owned data only, never user state.
+**Platform** (Switch, PC, PS5, …), **Source** (Steam, Nintendo, …), **Storefront** (eShop, GOG, …), and **Completion status** are catalogs, not enums. Built-in values are seeded from `src/Nimbi.Api/Data/catalogs.defaults.json` into SQLite; custom entries are appended via the catalog API. `ISourceConnector` is the import seam: connectors return source-owned data only, never user state or achievement lists.
 
 ## Stack
 
 - **API:** ASP.NET Core 8 (`src/Nimbi.Api`)
 - **Web:** Vite + React + TypeScript (`web`)
-- **Data:** seed games plus a user overlay (`library.overlay.json`) for imported copies. Steam connections are stored in `connections.user.json`.
+- **Data:** SQLite (`Data/nimbi.db`) for games, copies, catalogs, achievements, and Steam connection state.
 
 ## Run locally
 

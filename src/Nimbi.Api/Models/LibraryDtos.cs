@@ -24,15 +24,7 @@ public sealed record GameCopyDto(
     DateTimeOffset AddedAt,
     int? CompletionPercent,
     AchievementProgress? Achievements,
-    IReadOnlyList<Achievement> AchievementList,
-    IReadOnlyList<PlaySessionDto> PlaySessions);
-
-public sealed record PlaySessionDto(
-    DateTimeOffset StartedAt,
-    int DurationMinutes,
-    string? Note,
-    Guid CopyId,
-    string SourceLabel);
+    IReadOnlyList<Achievement> AchievementList);
 
 public sealed record GameSummary(
     Guid Id,

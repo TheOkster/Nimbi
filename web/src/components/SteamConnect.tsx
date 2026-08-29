@@ -5,7 +5,7 @@ import type { SteamConnectionStatus } from "../types/game";
 const messages: Record<string, string> = {
   connected: "Steam connected. Public games were imported.",
   private:
-    "Steam is connected, but no games were returned. Set Game details to Public in Steam privacy settings, then sync.",
+    "Steam is connected, but the game list is hidden. Set Game details to Public in Steam privacy settings, then sync.",
   unconfigured: "Steam sign-in worked, but this server has no Steam Web API key configured.",
   denied: "Steam sign-in was cancelled.",
   failed: "Steam sign-in could not be verified.",
