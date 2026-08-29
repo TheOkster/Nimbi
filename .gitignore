@@ -1,0 +1,12 @@
+bin/
+obj/
+node_modules/
+dist/
+.DS_Store
+*.user
+*.suo
+.vs/
+web/public/assets/tmp/
+src/Nimbi.Api/Data/catalogs.user.json
+src/Nimbi.Api/Data/connections.user.json
+src/Nimbi.Api/Data/library.overlay.json
