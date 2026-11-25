@@ -1,33 +1,34 @@
 {
   "platforms": [
-    { "id": "nintendo-switch", "label": "Nintendo Switch", "shortLabel": "NS", "iconUrl": "/assets/platforms/nintendo-switch.png", "sortOrder": 0, "builtIn": true },
-    { "id": "nintendo-switch-2", "label": "Nintendo Switch 2", "shortLabel": "NS2", "iconUrl": "/assets/platforms/nintendo-switch.png", "sortOrder": 1, "builtIn": true },
-    { "id": "pc", "label": "PC", "shortLabel": "PC", "iconUrl": null, "sortOrder": 2, "builtIn": true },
-    { "id": "playstation-4", "label": "PlayStation 4", "shortLabel": "PS4", "iconUrl": null, "sortOrder": 3, "builtIn": true },
-    { "id": "playstation-5", "label": "PlayStation 5", "shortLabel": "PS5", "iconUrl": null, "sortOrder": 4, "builtIn": true },
-    { "id": "xbox-series", "label": "Xbox Series", "shortLabel": "XB", "iconUrl": null, "sortOrder": 5, "builtIn": true }
+    { "id": "nintendo-switch", "label": "Nintendo Switch", "shortLabel": "NS", "iconUrl": "/assets/platforms/nintendo-switch.png", "sortOrder": 0 },
+    { "id": "nintendo-switch-2", "label": "Nintendo Switch 2", "shortLabel": "NS2", "iconUrl": "/assets/platforms/nintendo-switch.png", "sortOrder": 1 },
+    { "id": "pc", "label": "PC", "shortLabel": "PC", "iconUrl": null, "sortOrder": 2 },
+    { "id": "playstation-4", "label": "PlayStation 4", "shortLabel": "PS4", "iconUrl": null, "sortOrder": 3 },
+    { "id": "playstation-5", "label": "PlayStation 5", "shortLabel": "PS5", "iconUrl": null, "sortOrder": 4 },
+    { "id": "xbox-series", "label": "Xbox Series", "shortLabel": "XB", "iconUrl": null, "sortOrder": 5 }
   ],
   "sources": [
-    { "id": "nintendo", "label": "Nintendo", "shortLabel": "NIN", "iconUrl": null, "sortOrder": 0, "builtIn": true },
-    { "id": "steam", "label": "Steam", "shortLabel": "ST", "iconUrl": null, "sortOrder": 1, "builtIn": true },
-    { "id": "playstation", "label": "PlayStation", "shortLabel": "PS", "iconUrl": null, "sortOrder": 2, "builtIn": true },
-    { "id": "xbox", "label": "Xbox", "shortLabel": "XB", "iconUrl": null, "sortOrder": 3, "builtIn": true },
-    { "id": "gog", "label": "GOG", "shortLabel": "GOG", "iconUrl": null, "sortOrder": 4, "builtIn": true },
-    { "id": "epic", "label": "Epic", "shortLabel": "EP", "iconUrl": null, "sortOrder": 5, "builtIn": true },
-    { "id": "manual", "label": "Manual", "shortLabel": "MAN", "iconUrl": null, "sortOrder": 6, "builtIn": true }
+    { "id": "nintendo", "label": "Nintendo", "shortLabel": "NIN", "iconUrl": null, "sortOrder": 0 },
+    { "id": "steam", "label": "Steam", "shortLabel": "ST", "iconUrl": null, "sortOrder": 1 },
+    { "id": "playstation", "label": "PlayStation", "shortLabel": "PS", "iconUrl": null, "sortOrder": 2 },
+    { "id": "xbox", "label": "Xbox", "shortLabel": "XB", "iconUrl": null, "sortOrder": 3 },
+    { "id": "gog", "label": "GOG", "shortLabel": "GOG", "iconUrl": null, "sortOrder": 4 },
+    { "id": "epic", "label": "Epic", "shortLabel": "EP", "iconUrl": null, "sortOrder": 5 },
+    { "id": "manual", "label": "Manual", "shortLabel": "MAN", "iconUrl": null, "sortOrder": 6 }
   ],
   "storefronts": [
-    { "id": "nintendo-eshop", "label": "eShop", "shortLabel": "eShop", "iconUrl": null, "sortOrder": 0, "builtIn": true },
-    { "id": "nintendo-retail", "label": "Nintendo", "shortLabel": "NIN", "iconUrl": null, "sortOrder": 1, "builtIn": true },
-    { "id": "steam", "label": "Steam", "shortLabel": "ST", "iconUrl": null, "sortOrder": 2, "builtIn": true },
-    { "id": "playstation-store", "label": "PlayStation Store", "shortLabel": "PS", "iconUrl": null, "sortOrder": 3, "builtIn": true },
-    { "id": "microsoft-store", "label": "Microsoft Store", "shortLabel": "MS", "iconUrl": null, "sortOrder": 4, "builtIn": true },
-    { "id": "gog", "label": "GOG", "shortLabel": "GOG", "iconUrl": null, "sortOrder": 5, "builtIn": true },
-    { "id": "epic-games-store", "label": "Epic Games Store", "shortLabel": "EP", "iconUrl": null, "sortOrder": 6, "builtIn": true }
+    { "id": "nintendo-eshop", "label": "eShop", "shortLabel": "eShop", "iconUrl": null, "sortOrder": 0 },
+    { "id": "nintendo-retail", "label": "Nintendo", "shortLabel": "NIN", "iconUrl": null, "sortOrder": 1 },
+    { "id": "steam", "label": "Steam", "shortLabel": "ST", "iconUrl": null, "sortOrder": 2 },
+    { "id": "playstation-store", "label": "PlayStation Store", "shortLabel": "PS", "iconUrl": null, "sortOrder": 3 },
+    { "id": "microsoft-store", "label": "Microsoft Store", "shortLabel": "MS", "iconUrl": null, "sortOrder": 4 },
+    { "id": "gog", "label": "GOG", "shortLabel": "GOG", "iconUrl": null, "sortOrder": 5 },
+    { "id": "epic-games-store", "label": "Epic Games Store", "shortLabel": "EP", "iconUrl": null, "sortOrder": 6 },
+    { "id": "unknown-storefront", "label": "Unknown storefront", "shortLabel": "?", "iconUrl": null, "sortOrder": 7 }
   ],
   "statuses": [
-    { "id": "playing", "label": "Playing", "accent": "#52E891", "sortOrder": 0, "builtIn": true },
-    { "id": "completed", "label": "Completed", "accent": "#8CB8FF", "sortOrder": 1, "builtIn": true },
-    { "id": "backlog", "label": "Backlog", "accent": "#D6B06E", "sortOrder": 2, "builtIn": true }
+    { "id": "playing", "label": "Playing", "accent": "#52E891", "sortOrder": 0 },
+    { "id": "completed", "label": "Completed", "accent": "#8CB8FF", "sortOrder": 1 },
+    { "id": "backlog", "label": "Backlog", "accent": "#D6B06E", "sortOrder": 2 }
   ]
 }

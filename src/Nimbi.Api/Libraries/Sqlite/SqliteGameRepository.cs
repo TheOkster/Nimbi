@@ -4,7 +4,7 @@ using Nimbi.Api.Sources;
 
 namespace Nimbi.Api.Libraries.Sqlite;
 
-public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
+public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
 {
     public Task<IReadOnlyList<Game>> ListAsync(CancellationToken cancellationToken)
     {
@@ -31,10 +31,7 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
 
         foreach (var title in titles)
         {
-            // Per-source identity is intentional. A later user-controlled
-            // grouping table can attach this copy onto an existing Game
-            // (GOG Galaxy-style) without changing how ids are minted.
-            var existing = FindBySourceExternal(connection, tx, sourceId, title.ExternalId);
+            var existing = FindBySourceExternal(connection, tx, sourceId, title.Copy.ExternalId);
             if (existing is null)
             {
                 var created = ToGame(sourceId, title);
@@ -79,19 +76,20 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
         return (Guid.Parse(reader.GetString(0)), Guid.Parse(reader.GetString(1)));
     }
 
-    private static List<Game> LoadGames(SqliteConnection connection, Guid? gameId)
+    private static List<Game> LoadGames(SqliteConnection connection, Guid? gameId, SqliteTransaction? tx = null)
     {
         var games = new Dictionary<Guid, GameBuilder>();
 
         using (var command = connection.CreateCommand())
         {
+            command.Transaction = tx;
             command.CommandText = gameId is null
                 ? """
-                  SELECT id, title, release_date, cover_url, hero_url, status_id, notes, rating
+                  SELECT id, title, release_date, cover_url, hero_url, status_id, notes, rating, category, metadata_json
                   FROM games;
                   """
                 : """
-                  SELECT id, title, release_date, cover_url, hero_url, status_id, notes, rating
+                  SELECT id, title, release_date, cover_url, hero_url, status_id, notes, rating, category, metadata_json
                   FROM games
                   WHERE id = $id;
                   """;
@@ -114,30 +112,33 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
                         reader.IsDBNull(4) ? null : reader.GetString(4)),
                     StatusId = reader.GetString(5),
                     Notes = reader.IsDBNull(6) ? null : reader.GetString(6),
-                    Rating = reader.IsDBNull(7) ? null : reader.GetInt32(7)
+                    Rating = reader.IsDBNull(7) ? null : reader.GetInt32(7),
+                    Category = reader.GetString(8),
+                    Metadata = reader.IsDBNull(9) ? null : System.Text.Json.JsonSerializer.Deserialize<GameMetadata>(reader.GetString(9), SqliteJson.Options)
                 };
             }
         }
 
         if (games.Count == 0) return [];
 
-        LoadCompanyNames(connection, gameId, "game_developers", (builder, names) => builder.Developers = names, games);
-        LoadCompanyNames(connection, gameId, "game_publishers", (builder, names) => builder.Publishers = names, games);
+        LoadCompanyNames(connection, gameId, "game_developers", (builder, names) => builder.Developers = names, games, tx);
+        LoadCompanyNames(connection, gameId, "game_publishers", (builder, names) => builder.Publishers = names, games, tx);
         LoadNamedLinks(connection, gameId, """
             SELECT gg.game_id, g.name
             FROM game_genres gg
             INNER JOIN genres g ON g.id = gg.genre_id
             """, "WHERE gg.game_id = $gameId", "ORDER BY gg.sort_order, g.name COLLATE NOCASE",
-            (builder, names) => builder.Genres = names, games);
+            (builder, names) => builder.Genres = names, games, tx);
         LoadNamedLinks(connection, gameId, """
             SELECT gt.game_id, t.name
             FROM game_tags gt
             INNER JOIN tags t ON t.id = gt.tag_id
             """, "WHERE gt.game_id = $gameId", "ORDER BY gt.sort_order, t.name COLLATE NOCASE",
-            (builder, names) => builder.Tags = names, games);
+            (builder, names) => builder.Tags = names, games, tx);
 
         using (var command = connection.CreateCommand())
         {
+            command.Transaction = tx;
             if (gameId is null)
             {
                 command.CommandText = """
@@ -191,7 +192,8 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
         Guid? gameId,
         string linkTable,
         Action<GameBuilder, List<string>> assign,
-        Dictionary<Guid, GameBuilder> games)
+        Dictionary<Guid, GameBuilder> games,
+        SqliteTransaction? tx)
     {
         LoadNamedLinks(
             connection,
@@ -204,7 +206,8 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
             "WHERE link.game_id = $gameId",
             "ORDER BY link.sort_order, c.name COLLATE NOCASE",
             assign,
-            games);
+            games,
+            tx);
     }
 
     private static void LoadNamedLinks(
@@ -214,11 +217,13 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
         string whereSingle,
         string orderBy,
         Action<GameBuilder, List<string>> assign,
-        Dictionary<Guid, GameBuilder> games)
+        Dictionary<Guid, GameBuilder> games,
+        SqliteTransaction? tx)
     {
         var grouped = games.Keys.ToDictionary(id => id, _ => new List<string>());
 
         using var command = connection.CreateCommand();
+        command.Transaction = tx;
         command.CommandText = gameId is null
             ? $"{selectJoin} {orderBy};"
             : $"{selectJoin} {whereSingle} {orderBy};";
@@ -246,11 +251,9 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
 
     private static Game ToGame(string sourceId, ImportedTitle title)
     {
-        var gameId = NimbiId.From($"game:local:{sourceId}:{title.ExternalId}");
-        var copyId = NimbiId.From($"copy:local:{sourceId}:{title.ExternalId}");
         return new Game
         {
-            Id = gameId,
+            Id = Guid.NewGuid(),
             Title = title.Title,
             Developers = title.Developers,
             Publishers = title.Publishers,
@@ -262,9 +265,9 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
             [
                 new GameCopy
                 {
-                    Id = copyId,
+                    Id = Guid.NewGuid(),
                     SourceId = sourceId,
-                    ExternalId = title.ExternalId,
+                    ExternalId = title.Copy.ExternalId,
                     PlatformId = title.Copy.PlatformId,
                     StorefrontId = title.Copy.StorefrontId,
                     Format = title.Copy.Format,
@@ -292,6 +295,8 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
         public required string StatusId { get; init; }
         public string? Notes { get; init; }
         public int? Rating { get; init; }
+        public required string Category { get; init; }
+        public GameMetadata? Metadata { get; init; }
         public List<GameCopy> Copies { get; } = [];
 
         public Game ToGame() => new()
@@ -303,7 +308,8 @@ public sealed class SqliteGameRepository(NimbiDb db) : IGameRepository
             Genres = Genres,
             ReleaseDate = ReleaseDate,
             Artwork = Artwork,
-            User = new UserLibraryState(StatusId, Notes, Rating, Tags),
+            User = new UserLibraryState(StatusId, Notes, Rating, Tags, Category),
+            Metadata = Metadata,
             Copies = Copies
         };
     }

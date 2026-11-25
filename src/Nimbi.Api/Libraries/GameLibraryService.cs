@@ -134,6 +134,7 @@ public sealed class GameLibraryService(
         game.PlaytimeSeconds,
         game.LastPlayed,
         game.AddedAt,
+        game.User.Category,
         AggregateAchievements(game),
         game.Copies
             .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
@@ -165,6 +166,8 @@ public sealed class GameLibraryService(
             game.User.Notes,
             game.User.Rating,
             game.User.Tags,
+            game.User.Category,
+            game.Metadata,
             AggregateAchievements(game),
             game.Copies
                 .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
@@ -202,7 +205,8 @@ public sealed class GameLibraryService(
                     item.Description,
                     item.Unlocked,
                     item.PercentComplete,
-                    item.UnlockedAt))
+                    item.UnlockedAt,
+                    item.Hidden))
                 .ToList());
     }
 

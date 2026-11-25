@@ -23,7 +23,7 @@ public sealed class SqliteAchievementStore(NimbiDb db) : IAchievementStore
         }).ToList();
 
         command.CommandText = $"""
-            SELECT copy_id, id, name, description, unlocked, percent_complete, unlocked_at
+            SELECT copy_id, id, name, description, unlocked, percent_complete, unlocked_at, hidden
             FROM achievements
             WHERE copy_id IN ({string.Join(", ", parameters)});
             """;
@@ -39,7 +39,8 @@ public sealed class SqliteAchievementStore(NimbiDb db) : IAchievementStore
                 reader.GetString(3),
                 reader.GetInt32(4) != 0,
                 reader.GetInt32(5),
-                SqliteJson.ParseDateTime(reader.IsDBNull(6) ? null : reader.GetString(6))));
+                SqliteJson.ParseDateTime(reader.IsDBNull(6) ? null : reader.GetString(6)),
+                reader.GetBoolean(7)));
         }
 
         return Task.FromResult<IReadOnlyList<CopyAchievement>>(rows);

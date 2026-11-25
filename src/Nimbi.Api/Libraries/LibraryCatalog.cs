@@ -4,7 +4,7 @@ using Nimbi.Api.Models;
 namespace Nimbi.Api.Libraries;
 
 public sealed record CreateCatalogItemRequest(string Label, string? ShortLabel, string? IconUrl);
-public sealed record CreateCompletionStatusRequest(string Label, string? Accent);
+public sealed record CreateCompletionStatusRequest(string Label);
 
 public interface ILibraryCatalog
 {
@@ -58,7 +58,7 @@ public sealed class LibraryCatalog : ILibraryCatalog
     {
         var match = Snapshot.Statuses.FirstOrDefault(item =>
             item.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
-        return match ?? new CompletionStatus(id, id, "#A7AFBA", int.MaxValue, false);
+        return match ?? new CompletionStatus(id, id, CompletionStatus.DefaultAccent, int.MaxValue, false);
     }
 
     public Task<CatalogItem> AddPlatformAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken)
@@ -74,16 +74,16 @@ public sealed class LibraryCatalog : ILibraryCatalog
         CreateCompletionStatusRequest request,
         CancellationToken cancellationToken)
     {
-        var label = RequireLabel(request.Label);
+        var label = ValidateAndTrimLabel(request.Label);
         CompletionStatus created;
 
         lock (_gate)
         {
-            var id = UniqueId(_snapshot.Statuses.Select(item => item.Id), label);
+            var id = MakeUniqueId(_snapshot.Statuses.Select(item => item.Id), label);
             created = new CompletionStatus(
                 id,
                 label,
-                string.IsNullOrWhiteSpace(request.Accent) ? "#A7AFBA" : request.Accent.Trim(),
+                CompletionStatus.DefaultAccent,
                 NextSort(_snapshot.Statuses.Select(item => item.SortOrder)),
                 false);
             _snapshot = _snapshot with { Statuses = _snapshot.Statuses.Append(created).ToList() };
@@ -99,13 +99,13 @@ public sealed class LibraryCatalog : ILibraryCatalog
         Func<CatalogSnapshot, IReadOnlyList<CatalogItem>, CatalogSnapshot> write,
         CancellationToken cancellationToken)
     {
-        var label = RequireLabel(request.Label);
+        var label = ValidateAndTrimLabel(request.Label);
         CatalogItem created;
 
         lock (_gate)
         {
             var existing = read(_snapshot);
-            var id = UniqueId(existing.Select(item => item.Id), label);
+            var id = MakeUniqueId(existing.Select(item => item.Id), label);
             created = new CatalogItem(
                 id,
                 label,
@@ -137,7 +137,7 @@ public sealed class LibraryCatalog : ILibraryCatalog
         return _store.SaveUserCatalogAsync(user, cancellationToken);
     }
 
-    private static string RequireLabel(string? label)
+    private static string ValidateAndTrimLabel(string? label)
     {
         if (string.IsNullOrWhiteSpace(label))
         {
@@ -156,27 +156,27 @@ public sealed class LibraryCatalog : ILibraryCatalog
         return compact.Length <= 4 ? compact.ToUpperInvariant() : compact[..3].ToUpperInvariant();
     }
 
-    private static string UniqueId(IEnumerable<string> existing, string label)
+    private static string MakeUniqueId(IEnumerable<string> existing, string label)
     {
         var used = existing.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var slug = Slug(label);
-        if (string.IsNullOrEmpty(slug)) slug = "custom";
+        var baseId = MakeIdFromLabel(label);
+        if (string.IsNullOrEmpty(baseId)) baseId = "custom";
 
-        var candidate = slug;
+        var candidate = baseId;
         var suffix = 2;
         while (used.Contains(candidate))
         {
-            candidate = $"{slug}-{suffix}";
+            candidate = $"{baseId}-{suffix}";
             suffix += 1;
         }
 
         return candidate;
     }
 
-    private static string Slug(string label)
+    private static string MakeIdFromLabel(string label)
     {
-        var slug = Regex.Replace(label.Trim().ToLowerInvariant(), @"[^a-z0-9]+", "-");
-        return slug.Trim('-');
+        var normalized = Regex.Replace(label.Trim().ToLowerInvariant(), @"[^a-z0-9]+", "-");
+        return normalized.Trim('-');
     }
 
     private static CatalogItem Resolve(IReadOnlyList<CatalogItem> items, string id, string fallbackLabel)

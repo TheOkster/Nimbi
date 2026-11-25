@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Nimbi</AssemblyName>
+    <RootNamespace>Nimbi.Desktop</RootNamespace>
+    <RuntimeIdentifiers>osx-arm64;osx-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Nimbi.Api\Nimbi.Api.csproj" />
+    <PackageReference Include="Photino.NET" Version="4.0.16" />
+    <Content Include="..\Nimbi.Api\Data\catalogs.defaults.json" Link="Data\catalogs.defaults.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <Target Name="BuildNimbiWeb" BeforeTargets="Build" Condition="'$(NimbiSkipWebBuild)' != 'true'">
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../../web" Command="npm run build" />
+  </Target>
+
+  <Target Name="CopyNimbiWebToOutput" AfterTargets="Build">
+    <ItemGroup>
+      <_NimbiWebFiles Include="$(MSBuildProjectDirectory)/../../web/dist/**/*" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_NimbiWebFiles)"
+      DestinationFiles="@(_NimbiWebFiles->'$(TargetDir)wwwroot/%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyNimbiWebToPublish" AfterTargets="Publish">
+    <ItemGroup>
+      <_NimbiPublishedWebFiles Include="$(MSBuildProjectDirectory)/../../web/dist/**/*" />
+    </ItemGroup>
+    <Copy
+      SourceFiles="@(_NimbiPublishedWebFiles)"
+      DestinationFiles="@(_NimbiPublishedWebFiles->'$(PublishDir)wwwroot/%(RecursiveDir)%(Filename)%(Extension)')"
+      SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

@@ -12,9 +12,9 @@ internal static class SqliteGameWriter
             command.Transaction = tx;
             command.CommandText = """
                 INSERT INTO games(
-                  id, title, release_date, cover_url, hero_url, status_id, notes, rating)
+                  id, title, release_date, cover_url, hero_url, status_id, notes, rating, category, metadata_json)
                 VALUES (
-                  $id, $title, $releaseDate, $cover, $hero, $statusId, $notes, $rating)
+                  $id, $title, $releaseDate, $cover, $hero, $statusId, $notes, $rating, $category, $metadata)
                 ON CONFLICT(id) DO UPDATE SET
                   title = excluded.title,
                   release_date = excluded.release_date,
@@ -22,7 +22,9 @@ internal static class SqliteGameWriter
                   hero_url = excluded.hero_url,
                   status_id = excluded.status_id,
                   notes = excluded.notes,
-                  rating = excluded.rating;
+                  rating = excluded.rating,
+                  category = excluded.category,
+                  metadata_json = excluded.metadata_json;
                 """;
             command.Parameters.AddWithValue("$id", game.Id.ToString());
             command.Parameters.AddWithValue("$title", game.Title);
@@ -32,6 +34,9 @@ internal static class SqliteGameWriter
             command.Parameters.AddWithValue("$statusId", game.User.StatusId);
             command.Parameters.AddWithValue("$notes", (object?)game.User.Notes ?? DBNull.Value);
             command.Parameters.AddWithValue("$rating", (object?)game.User.Rating ?? DBNull.Value);
+            command.Parameters.AddWithValue("$category", game.User.Category);
+            command.Parameters.AddWithValue("$metadata", game.Metadata is null ? DBNull.Value :
+                System.Text.Json.JsonSerializer.Serialize(game.Metadata, SqliteJson.Options));
             command.ExecuteNonQuery();
         }
 

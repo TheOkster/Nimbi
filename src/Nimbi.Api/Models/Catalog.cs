@@ -27,4 +27,7 @@ public sealed record CompletionStatus(
     string Label,
     string Accent,
     int SortOrder,
-    bool BuiltIn);
+    bool BuiltIn)
+{
+    public const string DefaultAccent = "#A7AFBA";
+}

@@ -15,6 +15,7 @@ public sealed class SteamOptions
 
     /// <summary>Frontend origin to return to after Steam sign-in.</summary>
     public string ClientOrigin { get; set; } = "http://localhost:5173";
+    public bool DesktopClient { get; set; }
 
     public string CallbackPath { get; set; } = "/api/sources/steam/callback";
 

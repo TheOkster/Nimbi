@@ -30,7 +30,6 @@ public sealed class SteamConnector(SteamWebApiClient webApi) : ISourceConnector
             : (DateTimeOffset?)null;
 
         return new ImportedTitle(
-            appId,
             game.Name!.Trim(),
             [],
             [],

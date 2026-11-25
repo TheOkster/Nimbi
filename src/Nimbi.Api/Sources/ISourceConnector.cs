@@ -15,7 +15,6 @@ public interface ISourceConnector
 }
 
 public sealed record ImportedTitle(
-    string ExternalId,
     string Title,
     IReadOnlyList<string> Developers,
     IReadOnlyList<string> Publishers,
@@ -31,7 +30,7 @@ public sealed record ImportedCopy(
     long PlaytimeSeconds,
     DateTimeOffset? LastPlayed,
     DateTimeOffset AddedAt,
-    string? ExternalId,
+    string ExternalId,
     int? CompletionPercent,
     int? AchievementsUnlocked,
     int? AchievementsTotal);

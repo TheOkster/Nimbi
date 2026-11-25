@@ -1,13 +1,27 @@
-import { Navigate, Route, Routes } from "react-router-dom";
-import { GameDetailsPage } from "./pages/GameDetailsPage";
-import { LibraryPage } from "./pages/LibraryPage";
+import { AppProviders } from "./context/AppProviders";
+import ErrorToasts from "./components/ErrorToasts";
+import AppRoutes from "./routing/AppRoutes";
+import { RouteProvider } from "./routing/RouteContext";
+
+function AppShell() {
+  const isPhotino = new URLSearchParams(window.location.search).get("desktop") === "photino";
+  return (
+    <div className={`tauri-shell${isPhotino ? " photino-shell" : ""}`}>
+      {!isPhotino && <div className="tauri-titlebar" data-tauri-drag-region>
+        <span data-tauri-drag-region>Nimbi</span>
+      </div>}
+      <RouteProvider>
+        <AppRoutes />
+      </RouteProvider>
+      <ErrorToasts />
+    </div>
+  );
+}
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/" element={<LibraryPage />} />
-      <Route path="/games/:id" element={<GameDetailsPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <AppProviders>
+      <AppShell />
+    </AppProviders>
   );
 }

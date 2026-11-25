@@ -3,37 +3,46 @@ using Microsoft.Data.Sqlite;
 
 namespace Nimbi.Api.Libraries.Sqlite;
 
-public sealed class NimbiDb(IWebHostEnvironment environment, ILogger<NimbiDb> log)
+public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
 {
-    public const int SchemaVersion = 3;
+    public const int SchemaVersion = 6;
 
     private readonly object _initGate = new();
-    private bool _initialized;
+    private volatile bool _initialized;
 
     public string DatabasePath =>
-        Path.Combine(environment.ContentRootPath, "Data", "nimbi.db");
+        Path.Combine(paths.DataDirectory, "nimbi.db");
 
     public SqliteConnection OpenConnection()
     {
         EnsureInitialized();
+        return Connect();
+    }
+
+    private SqliteConnection Connect()
+    {
         var connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = DatabasePath,
             Mode = SqliteOpenMode.ReadWriteCreate,
-            Cache = SqliteCacheMode.Shared
+            DefaultTimeout = 5
         }.ToString());
-        connection.Open();
-        using (var pragma = connection.CreateCommand())
+        try
         {
+            connection.Open();
+            using var pragma = connection.CreateCommand();
             pragma.CommandText = """
                 PRAGMA foreign_keys = ON;
-                PRAGMA journal_mode = WAL;
                 PRAGMA busy_timeout = 5000;
                 """;
             pragma.ExecuteNonQuery();
+            return connection;
         }
-
-        return connection;
+        catch
+        {
+            connection.Dispose();
+            throw;
+        }
     }
 
     public void EnsureInitialized()
@@ -43,33 +52,109 @@ public sealed class NimbiDb(IWebHostEnvironment environment, ILogger<NimbiDb> lo
         {
             if (_initialized) return;
             Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
-            using var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            using var connection = Connect();
+            ApplyMigrations(connection);
+            using (var journal = connection.CreateCommand())
             {
-                DataSource = DatabasePath,
-                Mode = SqliteOpenMode.ReadWriteCreate
-            }.ToString());
-            connection.Open();
-            using (var pragma = connection.CreateCommand())
-            {
-                pragma.CommandText = "PRAGMA foreign_keys = ON;";
-                pragma.ExecuteNonQuery();
+                journal.CommandText = "PRAGMA journal_mode = WAL;";
+                journal.ExecuteNonQuery();
             }
 
-            ApplySchema(connection);
             SeedBuiltInCatalogs(connection);
             _initialized = true;
             log.LogInformation("SQLite library ready at {Path}", DatabasePath);
         }
     }
 
-    private static void ApplySchema(SqliteConnection connection)
+    private static void ApplyMigrations(SqliteConnection connection)
+    {
+        using var tx = connection.BeginTransaction();
+        using var command = connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = "CREATE TABLE IF NOT EXISTS schema_info (version INTEGER NOT NULL);";
+        command.ExecuteNonQuery();
+
+        command.CommandText = "SELECT version FROM schema_info;";
+        int version;
+        using (var rows = command.ExecuteReader())
+        {
+            version = rows.Read() ? rows.GetInt32(0) : 0;
+            if (rows.Read()) throw new InvalidOperationException("Nimbi database has multiple schema versions.");
+        }
+
+        if (version == 0)
+        {
+            CreateBaselineSchema(connection, tx);
+            version = HasColumn(connection, tx, "games", "developers_json") ? 1
+                : HasColumn(connection, tx, "copies", "playtime_minutes") ? 2 : 3;
+        }
+
+        if (version is < 1 or > SchemaVersion)
+        {
+            throw new InvalidOperationException($"Unsupported Nimbi database schema version {version}.");
+        }
+
+        if (version == 1)
+        {
+            CreateBaselineSchema(connection, tx);
+            MigrateJsonMetadata(connection, tx);
+            version = 2;
+        }
+
+        if (version == 2)
+        {
+            if (HasColumn(connection, tx, "copies", "playtime_minutes"))
+            {
+                command.CommandText = """
+                    ALTER TABLE copies RENAME COLUMN playtime_minutes TO playtime_seconds;
+                    UPDATE copies SET playtime_seconds = playtime_seconds * 60;
+                    """;
+                command.ExecuteNonQuery();
+            }
+            version = 3;
+        }
+
+        if (version == 3)
+        {
+            AddCatalogWriteValidation(command);
+            version = 4;
+        }
+
+        if (version == 4)
+        {
+            command.CommandText = """
+                ALTER TABLE achievements ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1));
+                """;
+            command.ExecuteNonQuery();
+            version = 5;
+        }
+
+        if (version == 5)
+        {
+            command.CommandText = """
+                ALTER TABLE games ADD COLUMN category TEXT NOT NULL DEFAULT 'Uncategorized';
+                ALTER TABLE games ADD COLUMN metadata_json TEXT;
+                CREATE TABLE library_migrations (id TEXT PRIMARY KEY);
+                """;
+            command.ExecuteNonQuery();
+            version = 6;
+        }
+
+        command.CommandText = """
+            INSERT INTO schema_info(version)
+            SELECT $version WHERE NOT EXISTS (SELECT 1 FROM schema_info);
+            UPDATE schema_info SET version = $version WHERE version <> $version;
+            """;
+        command.Parameters.AddWithValue("$version", version);
+        command.ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    private static void CreateBaselineSchema(SqliteConnection connection, SqliteTransaction tx)
     {
         using var command = connection.CreateCommand();
+        command.Transaction = tx;
         command.CommandText = """
-            CREATE TABLE IF NOT EXISTS schema_info (
-              version INTEGER NOT NULL
-            );
-
             CREATE TABLE IF NOT EXISTS games (
               id TEXT PRIMARY KEY COLLATE NOCASE,
               title TEXT NOT NULL,
@@ -197,33 +282,102 @@ public sealed class NimbiDb(IWebHostEnvironment environment, ILogger<NimbiDb> lo
             );
             """;
         command.ExecuteNonQuery();
+    }
 
-        using var count = connection.CreateCommand();
-        count.CommandText = "SELECT COUNT(*) FROM schema_info;";
-        if (Convert.ToInt64(count.ExecuteScalar()) == 0)
+    private static bool HasColumn(SqliteConnection connection, SqliteTransaction tx, string table, string column)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = "SELECT 1 FROM pragma_table_info($table) WHERE name = $column COLLATE NOCASE;";
+        command.Parameters.AddWithValue("$table", table);
+        command.Parameters.AddWithValue("$column", column);
+        return command.ExecuteScalar() is not null;
+    }
+
+    private static void MigrateJsonMetadata(SqliteConnection connection, SqliteTransaction tx)
+    {
+        // An older build could finish the migration before recording version 2.
+        if (!HasColumn(connection, tx, "games", "developers_json")) return;
+
+        using var command = connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = """
+            SELECT id, developers_json, publishers_json, genres_json, tags_json FROM games;
+            """;
+        var rows = new List<(Guid Id, string[] Developers, string[] Publishers, string[] Genres, string[] Tags)>();
+        using (var reader = command.ExecuteReader())
         {
-            using var insert = connection.CreateCommand();
-            insert.CommandText = "INSERT INTO schema_info(version) VALUES ($version);";
-            insert.Parameters.AddWithValue("$version", SchemaVersion);
-            insert.ExecuteNonQuery();
+            while (reader.Read())
+            {
+                rows.Add((Guid.Parse(reader.GetString(0)), ReadArray(reader, 1),
+                    ReadArray(reader, 2), ReadArray(reader, 3), ReadArray(reader, 4)));
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            SqliteNamedEntities.ReplaceGameDevelopers(connection, tx, row.Id, row.Developers);
+            SqliteNamedEntities.ReplaceGamePublishers(connection, tx, row.Id, row.Publishers);
+            SqliteNamedEntities.ReplaceGameGenres(connection, tx, row.Id, row.Genres);
+            SqliteNamedEntities.ReplaceGameTags(connection, tx, row.Id, row.Tags);
+        }
+
+        command.CommandText = """
+            ALTER TABLE games DROP COLUMN developers_json;
+            ALTER TABLE games DROP COLUMN publishers_json;
+            ALTER TABLE games DROP COLUMN genres_json;
+            ALTER TABLE games DROP COLUMN tags_json;
+            """;
+        command.ExecuteNonQuery();
+
+        static string[] ReadArray(SqliteDataReader reader, int ordinal)
+        {
+            var json = reader.IsDBNull(ordinal) ? null : reader.GetString(ordinal);
+            return string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize<string[]>(json) ?? [];
+        }
+    }
+
+    private static void AddCatalogWriteValidation(SqliteCommand command)
+    {
+        // Validate new references while letting existing records with stale IDs remain editable.
+        AddValidation("games", "status_id", "completion_statuses", "", "Unknown status ID");
+        AddValidation("copies", "source_id", "catalog_items", "AND kind = 'source'", "Unknown source ID");
+        AddValidation("copies", "platform_id", "catalog_items", "AND kind = 'platform'", "Unknown platform ID");
+        AddValidation("copies", "storefront_id", "catalog_items", "AND kind = 'storefront'", "Unknown storefront ID");
+
+        void AddValidation(string table, string column, string catalog, string kindFilter, string message)
+        {
+            var missing = $"NOT EXISTS (SELECT 1 FROM {catalog} WHERE id = NEW.{column} {kindFilter})";
+            command.CommandText = $"""
+                CREATE TRIGGER validate_{table}_{column}_insert
+                BEFORE INSERT ON {table}
+                WHEN {missing}
+                    AND NOT EXISTS (SELECT 1 FROM {table} WHERE id = NEW.id AND {column} IS NEW.{column})
+                BEGIN
+                    SELECT RAISE(ABORT, '{message}');
+                END;
+
+                CREATE TRIGGER validate_{table}_{column}_update
+                BEFORE UPDATE OF {column} ON {table}
+                WHEN NEW.{column} IS NOT OLD.{column} AND {missing}
+                BEGIN
+                    SELECT RAISE(ABORT, '{message}');
+                END;
+                """;
+            command.ExecuteNonQuery();
         }
     }
 
     private void SeedBuiltInCatalogs(SqliteConnection connection)
     {
-        using (var check = connection.CreateCommand())
-        {
-            check.CommandText = "SELECT COUNT(*) FROM catalog_items WHERE built_in = 1;";
-            if (Convert.ToInt64(check.ExecuteScalar()) > 0) return;
-        }
-
-        var defaultsPath = Path.Combine(environment.ContentRootPath, "Data", "catalogs.defaults.json");
+        var defaultsPath = paths.CatalogDefaultsPath;
         if (!File.Exists(defaultsPath)) return;
 
         var snapshot = JsonSerializer.Deserialize<CatalogSnapshot>(
             File.ReadAllText(defaultsPath),
             SqliteJson.Options) ?? CatalogSnapshot.Empty;
 
+        // Reconcile defaults by ID. A user-owned row wins if a later release introduces its ID.
         using var tx = connection.BeginTransaction();
         InsertCatalogItems(connection, tx, "platform", snapshot.Platforms ?? []);
         InsertCatalogItems(connection, tx, "source", snapshot.Sources ?? []);
@@ -233,14 +387,16 @@ public sealed class NimbiDb(IWebHostEnvironment environment, ILogger<NimbiDb> lo
             using var command = connection.CreateCommand();
             command.Transaction = tx;
             command.CommandText = """
-                INSERT OR IGNORE INTO completion_statuses(id, label, accent, sort_order, built_in)
-                VALUES ($id, $label, $accent, $sort, $builtIn);
+                INSERT INTO completion_statuses(id, label, accent, sort_order, built_in)
+                VALUES ($id, $label, $accent, $sort, 1)
+                ON CONFLICT(id) DO UPDATE SET
+                    label = excluded.label, accent = excluded.accent, sort_order = excluded.sort_order
+                WHERE completion_statuses.built_in = 1;
                 """;
             command.Parameters.AddWithValue("$id", status.Id);
             command.Parameters.AddWithValue("$label", status.Label);
             command.Parameters.AddWithValue("$accent", status.Accent);
             command.Parameters.AddWithValue("$sort", status.SortOrder);
-            command.Parameters.AddWithValue("$builtIn", 1);
             command.ExecuteNonQuery();
         }
 
@@ -258,8 +414,12 @@ public sealed class NimbiDb(IWebHostEnvironment environment, ILogger<NimbiDb> lo
             using var command = connection.CreateCommand();
             command.Transaction = tx;
             command.CommandText = """
-                INSERT OR IGNORE INTO catalog_items(kind, id, label, short_label, icon_url, sort_order, built_in)
-                VALUES ($kind, $id, $label, $short, $icon, $sort, 1);
+                INSERT INTO catalog_items(kind, id, label, short_label, icon_url, sort_order, built_in)
+                VALUES ($kind, $id, $label, $short, $icon, $sort, 1)
+                ON CONFLICT(kind, id) DO UPDATE SET
+                    label = excluded.label, short_label = excluded.short_label,
+                    icon_url = excluded.icon_url, sort_order = excluded.sort_order
+                WHERE catalog_items.built_in = 1;
                 """;
             command.Parameters.AddWithValue("$kind", kind);
             command.Parameters.AddWithValue("$id", item.Id);

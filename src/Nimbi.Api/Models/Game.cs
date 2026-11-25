@@ -11,7 +11,17 @@ public sealed record UserLibraryState(
     string StatusId,
     string? Notes,
     int? Rating,
-    IReadOnlyList<string> Tags);
+    IReadOnlyList<string> Tags,
+    string Category = "Uncategorized");
+
+public sealed record GameMetadata(
+    string? Description,
+    int? IgdbId,
+    double? IgdbRating,
+    bool? IgdbMetadataComplete,
+    IReadOnlyList<string>? Artworks,
+    IReadOnlyList<string>? Screenshots,
+    long? PlaytimeTwoWeeks);
 
 public sealed record Achievement(
     string Id,
@@ -19,7 +29,8 @@ public sealed record Achievement(
     string Description,
     bool Unlocked,
     int PercentComplete,
-    DateTimeOffset? UnlockedAt);
+    DateTimeOffset? UnlockedAt,
+    bool Hidden = false);
 
 public sealed record CopyAchievement(
     Guid CopyId,
@@ -28,7 +39,8 @@ public sealed record CopyAchievement(
     string Description,
     bool Unlocked,
     int PercentComplete,
-    DateTimeOffset? UnlockedAt);
+    DateTimeOffset? UnlockedAt,
+    bool Hidden = false);
 
 public sealed record GameCopy
 {
@@ -56,6 +68,7 @@ public sealed record Game
     public DateOnly? ReleaseDate { get; init; }
     public Artwork Artwork { get; init; } = Artwork.None;
     public required UserLibraryState User { get; init; }
+    public GameMetadata? Metadata { get; init; }
     public IReadOnlyList<GameCopy> Copies { get; init; } = [];
 
     [JsonIgnore]

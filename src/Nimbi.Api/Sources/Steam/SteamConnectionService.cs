@@ -130,5 +130,6 @@ public sealed class SteamConnectionService(
             steam.LibraryPrivate);
 
     private string ClientRedirect(string code)
-        => $"{options.Value.ClientOrigin.TrimEnd('/')}/?steam={Uri.EscapeDataString(code)}";
+        => $"{options.Value.ClientOrigin.TrimEnd('/')}/?steam={Uri.EscapeDataString(code)}"
+            + (options.Value.DesktopClient ? "&desktop=photino" : "");
 }

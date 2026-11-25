@@ -12,6 +12,12 @@ public sealed record FilterOption(string Id, string Label);
 
 public sealed record AchievementProgress(int Unlocked, int Total);
 
+public sealed record CreateManualGame(string Title, string PlatformId, string StorefrontId, CopyFormat Format, string? CoverUrl);
+public sealed record EditGameDetails(string StatusId, string? Category, IReadOnlyList<string>? Tags,
+    Guid? CopyId, string PlatformId, string StorefrontId, CopyFormat? Format);
+public sealed record EditGamePersonal(string? Notes, int? Rating);
+public sealed record CategorizeGames(IReadOnlyList<Guid> GameIds, string? Category);
+
 public sealed record GameCopyDto(
     Guid Id,
     CatalogItem Source,
@@ -38,6 +44,7 @@ public sealed record GameSummary(
     long PlaytimeSeconds,
     DateTimeOffset? LastPlayed,
     DateTimeOffset? AddedAt,
+    string Category,
     AchievementProgress? Achievements,
     IReadOnlyList<GameCopyDto> Copies);
 
@@ -57,6 +64,8 @@ public sealed record GameDetails(
     string? Notes,
     int? Rating,
     IReadOnlyList<string> Tags,
+    string Category,
+    GameMetadata? Metadata,
     AchievementProgress? Achievements,
     IReadOnlyList<GameCopyDto> Copies);
 

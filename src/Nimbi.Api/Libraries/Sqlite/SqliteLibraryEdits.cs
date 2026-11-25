@@ -1,0 +1,105 @@
+using Microsoft.Data.Sqlite;
+using Nimbi.Api.Models;
+
+namespace Nimbi.Api.Libraries.Sqlite;
+
+public sealed partial class SqliteGameRepository
+{
+    public Guid CreateManual(CreateManualGame request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title)) throw new ArgumentException("A title is required.");
+        ValidateFormat(request.Format);
+        var id = Guid.NewGuid();
+        return Write((connection, tx) =>
+        {
+            SqliteGameWriter.UpsertGame(connection, tx, new Game
+            {
+                Id = id,
+                Title = request.Title.Trim(),
+                Artwork = new Artwork(Clean(request.CoverUrl), Clean(request.CoverUrl)),
+                User = new UserLibraryState("backlog", null, null, []),
+                Copies = [new GameCopy
+                {
+                    Id = Guid.NewGuid(),
+                    SourceId = "manual",
+                    PlatformId = RequireId(request.PlatformId),
+                    StorefrontId = RequireId(request.StorefrontId),
+                    Format = request.Format,
+                    AddedAt = DateTimeOffset.UtcNow
+                }]
+            });
+            return id;
+        });
+    }
+
+    public bool EditDetails(Guid id, EditGameDetails request)
+    {
+        if (request.Format is { } format) ValidateFormat(format);
+        return Write((connection, tx) =>
+        {
+            if (request.CopyId is not null && Execute(connection, tx, """
+                UPDATE copies SET platform_id=$platform, storefront_id=$storefront, format=$format
+                WHERE id=$copy AND game_id=$game;
+                """, ("$platform", RequireId(request.PlatformId)), ("$storefront", RequireId(request.StorefrontId)),
+                ("$format", request.Format?.ToString()), ("$copy", request.CopyId), ("$game", id)) == 0)
+                return false;
+
+            if (Execute(connection, tx, "UPDATE games SET status_id=$status, category=$category WHERE id=$id;",
+                ("$status", RequireId(request.StatusId)), ("$category", Category(request.Category)), ("$id", id)) == 0)
+                return false;
+            SqliteNamedEntities.ReplaceGameTags(connection, tx, id, request.Tags ?? []);
+            return true;
+        });
+    }
+
+    public bool EditPersonal(Guid id, EditGamePersonal request)
+    {
+        if (request.Rating is < 0 or > 5) throw new ArgumentException("Rating must be between 0 and 5.");
+        return Write((connection, tx) => Execute(connection, tx,
+            "UPDATE games SET notes=$notes, rating=$rating WHERE id=$id;",
+            ("$notes", Clean(request.Notes)), ("$rating", request.Rating), ("$id", id)) > 0);
+    }
+
+    public bool Categorize(CategorizeGames request)
+    {
+        if (request.GameIds is not { Count: > 0 }) throw new ArgumentException("Select at least one game.");
+        return Write((connection, tx) =>
+        {
+            foreach (var id in request.GameIds.Distinct())
+            {
+                if (Execute(connection, tx, "UPDATE games SET category=$category WHERE id=$id;",
+                    ("$category", Category(request.Category)), ("$id", id)) == 0)
+                    return false;
+            }
+            return true;
+        });
+    }
+
+    private T Write<T>(Func<SqliteConnection, SqliteTransaction, T> action)
+    {
+        using var connection = db.OpenConnection();
+        using var tx = connection.BeginTransaction();
+        var result = action(connection, tx);
+        if (result is not false) tx.Commit();
+        return result;
+    }
+
+    private static int Execute(SqliteConnection connection, SqliteTransaction tx, string sql,
+        params (string Name, object? Value)[] parameters)
+    {
+        using var command = connection.CreateCommand();
+        command.Transaction = tx;
+        command.CommandText = sql;
+        foreach (var (name, value) in parameters)
+            command.Parameters.AddWithValue(name, value is Guid id ? id.ToString() : value ?? DBNull.Value);
+        return command.ExecuteNonQuery();
+    }
+
+    private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    private static string Category(string? value) => Clean(value) ?? "Uncategorized";
+    private static string RequireId(string? value) => Clean(value) ?? throw new ArgumentException("A catalog ID is required.");
+    private static void ValidateFormat(CopyFormat format)
+    {
+        if (!Enum.IsDefined(format)) throw new ArgumentException("Invalid copy format.");
+    }
+}

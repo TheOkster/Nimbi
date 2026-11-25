@@ -1,0 +1,92 @@
+export type CatalogItem = {
+  id: string;
+  label: string;
+  sortOrder: number;
+};
+
+type CompletionStatus = CatalogItem & { accent: string };
+
+export type LibraryCatalog = {
+  platforms: CatalogItem[];
+  sources: CatalogItem[];
+  storefronts: CatalogItem[];
+  statuses: CompletionStatus[];
+};
+
+export const UNKNOWN_STOREFRONT_ID = "unknown-storefront";
+
+export function libraryStatus(catalog: LibraryCatalog, id: string) {
+  return catalog.statuses.find((status) => status.id === id)
+    ?? { id, label: id, accent: "#A7AFBA" };
+}
+
+export function platformKey(game: Pick<LibraryGame, "platform" | "platformId">) {
+  return game.platformId ?? `legacy:${game.platform.trim().toLowerCase()}`;
+}
+export type GameSource = string;
+
+export type ProviderGameId = {
+  providerId: GameSource;
+  externalId: string;
+};
+
+export function providerGameId(game: LibraryGame, providerId: GameSource) {
+  return game.providerIds.find((entry) => entry.providerId === providerId);
+}
+
+export type Achievement = {
+  id: string;
+  name: string;
+  description: string;
+  unlocked: boolean;
+  hidden?: boolean;
+  unlockTime: number;
+};
+
+export type LibraryGame = {
+  id: string;
+  providerIds: ProviderGameId[];
+  name: string;
+  primaryCopyId?: string;
+  platform: string;
+  platformId?: string;
+  otherCopies?: { platformId: string; platformLabel: string; sourceId: string; sourceLabel: string }[];
+  source: GameSource;
+  storefrontId: string;
+  format: "Digital" | "Physical" | "Unknown";
+  statusId: string;
+  playtimeForever: number;
+  playtimeTwoWeeks?: number | null;
+  cover: string;
+  hero: string;
+  addedAt: string;
+  category: string;
+  tags: string[];
+  notes: string;
+  rating: number;
+  developer?: string | null;
+  publisher?: string | null;
+  releaseDate?: string | null;
+  genre?: string | null;
+  description?: string | null;
+  igdbId?: number | null;
+  igdbRating?: number | null;
+  igdbMetadataComplete?: boolean;
+  artworks?: string[];
+  screenshots?: string[];
+  achievements: Achievement[];
+};
+
+export type AppNotification = {
+  id: string;
+  kind: "account" | "system";
+  title: string;
+  message: string;
+  createdAt: number;
+  read: boolean;
+};
+
+export function gameKey(game: Pick<LibraryGame, "id">) {
+  return game.id;
+}
+

@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Content Remove="Data\local-*.json" />
     <Content Update="Data\catalogs.defaults.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
