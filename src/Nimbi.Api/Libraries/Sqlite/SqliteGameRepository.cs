@@ -83,16 +83,16 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
         using (var command = connection.CreateCommand())
         {
             command.Transaction = tx;
-            command.CommandText = gameId is null
-                ? """
-                  SELECT id, title, release_date, cover_url, hero_url, status_id, notes, rating, category, metadata_json
-                  FROM games;
-                  """
-                : """
-                  SELECT id, title, release_date, cover_url, hero_url, status_id, notes, rating, category, metadata_json
-                  FROM games
-                  WHERE id = $id;
-                  """;
+            const string select = """
+                SELECT g.id, g.title, g.release_date, g.cover_url, g.hero_url, g.status_id, g.notes, g.rating,
+                       g.category, g.metadata_json,
+                       COALESCE(cover.url, '/api/games/' || g.id || '/artwork/cover/image?v=' || cover.revision),
+                       COALESCE(background.url, '/api/games/' || g.id || '/artwork/background/image?v=' || background.revision)
+                FROM games g
+                LEFT JOIN game_artwork cover ON cover.game_id = g.id AND cover.slot = 'cover'
+                LEFT JOIN game_artwork background ON background.game_id = g.id AND background.slot = 'background'
+                """;
+            command.CommandText = gameId is null ? select : select + " WHERE g.id = $id;";
             if (gameId is not null)
             {
                 command.Parameters.AddWithValue("$id", gameId.Value.ToString());
@@ -110,6 +110,9 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                     Artwork = new Artwork(
                         reader.IsDBNull(3) ? null : reader.GetString(3),
                         reader.IsDBNull(4) ? null : reader.GetString(4)),
+                    SelectedArtwork = new Artwork(
+                        reader.IsDBNull(10) ? null : reader.GetString(10),
+                        reader.IsDBNull(11) ? null : reader.GetString(11)),
                     StatusId = reader.GetString(5),
                     Notes = reader.IsDBNull(6) ? null : reader.GetString(6),
                     Rating = reader.IsDBNull(7) ? null : reader.GetInt32(7),
@@ -292,6 +295,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
         public List<string> Tags { get; set; } = [];
         public DateOnly? ReleaseDate { get; init; }
         public required Artwork Artwork { get; init; }
+        public required Artwork SelectedArtwork { get; init; }
         public required string StatusId { get; init; }
         public string? Notes { get; init; }
         public int? Rating { get; init; }
@@ -308,6 +312,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
             Genres = Genres,
             ReleaseDate = ReleaseDate,
             Artwork = Artwork,
+            SelectedArtwork = SelectedArtwork,
             User = new UserLibraryState(StatusId, Notes, Rating, Tags, Category),
             Metadata = Metadata,
             Copies = Copies

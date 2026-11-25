@@ -107,7 +107,7 @@ internal static class SqliteGameWriter
             command.Transaction = tx;
             command.CommandText = """
                 UPDATE copies SET
-                  playtime_seconds = $playtime,
+                  playtime_seconds = COALESCE($playtime, playtime_seconds),
                   last_played = COALESCE($lastPlayed, last_played),
                   format = COALESCE(format, $format),
                   completion_percent = COALESCE($completion, completion_percent),
@@ -116,7 +116,7 @@ internal static class SqliteGameWriter
                 WHERE id = $id;
                 """;
             command.Parameters.AddWithValue("$id", copyId.ToString());
-            command.Parameters.AddWithValue("$playtime", imported.PlaytimeSeconds);
+            command.Parameters.AddWithValue("$playtime", imported.HasPlaytime ? imported.PlaytimeSeconds : DBNull.Value);
             command.Parameters.AddWithValue("$lastPlayed", SqliteJson.FormatDateTime(imported.LastPlayed));
             command.Parameters.AddWithValue("$format", imported.Format is null ? DBNull.Value : imported.Format.Value.ToString());
             command.Parameters.AddWithValue("$completion", (object?)imported.CompletionPercent ?? DBNull.Value);

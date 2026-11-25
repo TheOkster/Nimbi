@@ -67,9 +67,35 @@ To run the API on a different port, point Vite at it with `NIMBI_API_URL`, for e
 NIMBI_API_URL=http://localhost:5081 npm run dev
 ```
 
-Settings reads provider capabilities from the API. Steam supports sign-in and library sync when configured. The remaining providers are listed as unavailable until a connector is installed.
+Settings reads provider capabilities from the API. Steam supports sign-in and library sync when configured. SteamGridDB and IGDB provide artwork. Steam and IGDB can fill in game metadata.
+
+## Artwork and IGDB metadata
+
+1. Open **Settings → Accounts and integrations**. For SteamGridDB, create an [API key](https://www.steamgriddb.com/profile/preferences/api) and paste it into the SteamGridDB card. For IGDB, create a confidential app in the [Twitch Developer Console](https://dev.twitch.tv/console/apps) and enter its client ID and secret in the IGDB card.
+2. In **Artwork preferences**, choose which provider to open first for covers and backgrounds. You can switch providers while browsing a game's artwork.
+3. Open a game and select **Edit artwork**. Choose a cover or background from either provider, or upload a JPEG, PNG, or WebP up to 10 MB. Each choice survives library syncs. **Reset to default** restores the library image for that slot.
+
+Nimbi calls both providers from its local C# API. On macOS, each library stores its IGDB and SteamGridDB keys together in one **Nimbi Credentials** item in the login Keychain. Older artwork credentials move to that item when you use them and may prompt for permission during the move. On other platforms, credentials entered in Settings last until the API exits. Uploaded images are stored with the library in SQLite. Provider artwork loads from the provider's image CDN.
+
+Use **Settings → IGDB → Download metadata** to fill in missing descriptions, release dates, and default images. Nimbi checks Steam IDs first, then uses title and platform to match other games. It skips ambiguous matches.
+
+Backend configuration remains available for development via `Igdb__ClientId`, `Igdb__ClientSecret`, and `SteamGridDb__ApiKey` or the equivalent .NET user secrets. Credentials entered in Settings take precedence.
+
+## Epic Games
+
+In **Settings → Epic Games**, open Epic's sign-in page, sign in, and paste the authorization code into Nimbi. **Connect and sync** imports games, artwork, and available playtime. Use **Sync library** to refresh the owned library. For an Epic game, open **Achievements → Sync Epic achievements** to retrieve available definitions and progress.
+
+The Epic connector uses the launcher's sign-in and library services. Nimbi saves the reusable session in macOS Keychain. On other platforms, the session lasts until the local backend exits. Disconnecting removes the local session and preserves imported games.
+
+## GOG
+
+In **Settings → GOG**, open GOG's sign-in page. After signing in, copy the completion URL from the browser's address bar and paste it into Nimbi. **Connect and sync** imports owned games and available artwork. On a GOG game, **Achievements → Sync GOG activity** retrieves available achievements and playtime for that copy.
+
+Nimbi stores the reusable GOG session in macOS Keychain and leaves imported games in your library if you disconnect. On other platforms, the session lasts until the local backend exits.
 
 ## Steam
+
+Use **Settings → Steam → Download metadata** for games that have a Steam copy. For other games, open the game and paste a Steam store link or App ID under **Metadata Sources**, then select **Download Steam metadata**. This uses the public Steam Store catalog without account credentials or an API key. Steam fills in missing descriptions, release dates, credits, genres, and screenshots, and keeps existing artwork choices.
 
 Nimbi never asks for a Steam password. Connect uses Steam OpenID; the callback is verified with Steam before a SteamID is stored. Game lists come from the public Steam Web API, so **Game details** on the Steam profile must be Public. Get a Steam Web API key at [steamcommunity.com/dev/apikey](https://steamcommunity.com/dev/apikey) (domain can be `localhost` while developing).
 

@@ -21,7 +21,13 @@ public sealed record GameMetadata(
     bool? IgdbMetadataComplete,
     IReadOnlyList<string>? Artworks,
     IReadOnlyList<string>? Screenshots,
-    long? PlaytimeTwoWeeks);
+    long? PlaytimeTwoWeeksSeconds,
+    uint? SteamAppId = null,
+    uint? SteamMetadataAppId = null);
+
+public sealed record GameMetadataPatch(string? Description, DateOnly? ReleaseDate,
+    Artwork Artwork, IReadOnlyList<string> Artworks, IReadOnlyList<string> Screenshots,
+    IReadOnlyList<string> Genres, IReadOnlyList<string> Developers, IReadOnlyList<string> Publishers);
 
 public sealed record Achievement(
     string Id,
@@ -67,6 +73,8 @@ public sealed record Game
     public IReadOnlyList<string> Genres { get; init; } = [];
     public DateOnly? ReleaseDate { get; init; }
     public Artwork Artwork { get; init; } = Artwork.None;
+    [JsonIgnore]
+    public Artwork SelectedArtwork { get; init; } = Artwork.None;
     public required UserLibraryState User { get; init; }
     public GameMetadata? Metadata { get; init; }
     public IReadOnlyList<GameCopy> Copies { get; init; } = [];

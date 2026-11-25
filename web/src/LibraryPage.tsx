@@ -5,6 +5,7 @@ import LibraryActivityCenter from "./components/LibraryActivityCenter";
 import { useLibrary } from "./context/LibraryContext";
 import Icon from "./Icon";
 import { useErrors } from "./context/ErrorContext";
+import { formatPlaytime } from "./lib/formatPlaytime";
 import { useRoute } from "./routing/RouteContext";
 import { gameKey, libraryStatus, platformKey, UNKNOWN_STOREFRONT_ID, type LibraryGame } from "./types";
 
@@ -50,13 +51,6 @@ function optionCounts(values: string[]) {
   const counts = new Map<string, number>();
   values.forEach((value) => counts.set(value, (counts.get(value) || 0) + 1));
   return counts;
-}
-
-function minutesLabel(minutes: number) {
-  if (!minutes) return "Not played";
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
 }
 
 export default function LibraryPage() {
@@ -107,7 +101,7 @@ export default function LibraryPage() {
       && (!statuses.length || statuses.includes(game.statusId)));
     return [...matches].sort((left, right) => {
       if (sort === "Name A–Z") return left.name.localeCompare(right.name);
-      if (sort === "Most played") return right.playtimeForever - left.playtimeForever;
+      if (sort === "Most played") return right.playtimeSeconds - left.playtimeSeconds;
       return new Date(right.addedAt || 0).getTime() - new Date(left.addedAt || 0).getTime();
     });
   }, [formats, games, platforms, sources, query, sort, statuses]);
@@ -381,7 +375,7 @@ export default function LibraryPage() {
                   <><i /><span>{game.category}</span></>
                 )}
                 <i />
-                <span><Icon name="clock" />{minutesLabel(game.playtimeForever)}</span>
+                <span><Icon name="clock" />{formatPlaytime(game.playtimeSeconds)}</span>
               </div>
             </button>
             );

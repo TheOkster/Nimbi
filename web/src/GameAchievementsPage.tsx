@@ -21,10 +21,16 @@ export default function GameAchievementsPage({
   game,
   achievements,
   onBackToOverview,
+  onSync,
+  syncing,
+  syncLabel,
 }: {
   game: LibraryGame;
   achievements: Achievement[];
   onBackToOverview: () => void;
+  onSync?: () => void;
+  syncing?: boolean;
+  syncLabel?: string;
 }) {
   const [filter, setFilter] = useState<AchievementFilter>("all");
   const unlocked = useMemo(
@@ -60,6 +66,9 @@ export default function GameAchievementsPage({
           </span>
         </div>
         <div className="achievements-hero-actions">
+          {onSync && <button className="glass-button" disabled={syncing} onClick={onSync}>
+            {syncing ? "Syncing…" : syncLabel}
+          </button>}
           <button className="glass-button" onClick={onBackToOverview}>Overview</button>
         </div>
       </header>

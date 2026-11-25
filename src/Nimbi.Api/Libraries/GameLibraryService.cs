@@ -125,7 +125,7 @@ public sealed class GameLibraryService(
     private GameSummary ToSummary(Game game) => new(
         game.Id,
         game.Title,
-        game.Artwork,
+        EffectiveArtwork(game),
         catalog.Status(game.User.StatusId),
         game.Developers,
         game.Publishers,
@@ -153,7 +153,7 @@ public sealed class GameLibraryService(
         return new GameDetails(
             game.Id,
             game.Title,
-            game.Artwork,
+            EffectiveArtwork(game),
             catalog.Status(game.User.StatusId),
             game.Developers,
             game.Publishers,
@@ -168,6 +168,7 @@ public sealed class GameLibraryService(
             game.User.Tags,
             game.User.Category,
             game.Metadata,
+            game.SelectedArtwork,
             AggregateAchievements(game),
             game.Copies
                 .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
@@ -177,6 +178,10 @@ public sealed class GameLibraryService(
                     achievementsByCopy.GetValueOrDefault(copy.Id) ?? []))
                 .ToList());
     }
+
+    private static Artwork EffectiveArtwork(Game game) => new(
+        game.SelectedArtwork.CoverUrl ?? game.Artwork.CoverUrl,
+        game.SelectedArtwork.HeroUrl ?? game.Artwork.HeroUrl);
 
     private GameCopyDto ToCopyDto(
         GameCopy copy,

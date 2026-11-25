@@ -71,5 +71,5 @@ public sealed record SteamOwnedGamesResponse(
 public sealed record SteamOwnedGame(
     [property: JsonPropertyName("appid")] int AppId,
     [property: JsonPropertyName("name")] string? Name,
-    [property: JsonPropertyName("playtime_forever")] int PlaytimeForever,
+    [property: JsonPropertyName("playtime_forever")] int PlaytimeMinutes,
     [property: JsonPropertyName("rtime_last_played")] long? RtimeLastPlayed);

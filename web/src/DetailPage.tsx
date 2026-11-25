@@ -1,21 +1,16 @@
 import { CSSProperties, FormEvent, useEffect, useMemo, useState } from "react";
 import Artwork from "./Artwork";
+import ArtworkPicker from "./ArtworkPicker";
 import { api } from "./api/client";
 import GameAchievementsPage from "./GameAchievementsPage";
 import Icon from "./Icon";
+import SteamMetadata from "./SteamMetadata";
 import { useConnections } from "./context/ConnectionsContext";
 import { useErrors } from "./context/ErrorContext";
 import { useLibrary } from "./context/LibraryContext";
+import { formatPlaytime } from "./lib/formatPlaytime";
 import { useRoute } from "./routing/RouteContext";
 import { libraryStatus, platformKey, providerGameId, type LibraryGame } from "./types";
-
-function playtime(minutes: number) {
-  if (!minutes) return "Not played";
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  if (!hours) return `${remainder}m`;
-  return remainder ? `${hours}h ${remainder}m` : `${hours}h`;
-}
 
 function providerLabel(source: LibraryGame["source"]) {
   const labels: Record<string, string> = {
@@ -23,6 +18,7 @@ function providerLabel(source: LibraryGame["source"]) {
     playstation: "PlayStation",
     xbox: "Xbox",
     epic: "Epic Games",
+    gog: "GOG",
     ubisoft: "Ubisoft Connect",
     ea: "EA",
     manual: "local",
@@ -54,7 +50,7 @@ function displayLibraryDate(value?: string | null) {
 }
 
 export default function DetailPage({ game, refresh }: { game: LibraryGame; refresh: () => Promise<void> }) {
-  const { steam } = useConnections();
+  const { steam, stores } = useConnections();
   const { catalog, reload } = useLibrary();
   const status = libraryStatus(catalog, game.statusId);
   const steamId = providerGameId(game, "steam")?.externalId;
@@ -64,6 +60,7 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
   const draftStatus = libraryStatus(catalog, draft.statusId);
   const storefrontLabel = catalog.storefronts.find(({ id }) => id === game.storefrontId)?.label ?? game.storefrontId;
   const [editOpen, setEditOpen] = useState(false);
+  const [artworkOpen, setArtworkOpen] = useState(false);
   const [detailView, setDetailView] = useState<"overview" | "achievements">("overview");
   const [personalEditing, setPersonalEditing] = useState(false);
   const [personalNotes, setPersonalNotes] = useState(game.notes);
@@ -89,6 +86,9 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
   const hasMedia = screenshots.length > 0 || artworks.length > 0;
   const releaseDate = displayReleaseDate(game.releaseDate);
   const sourceConnection = game.source === "steam" ? steam : null;
+  const store = game.source === "epic" || game.source === "gog" ? game.source : null;
+  const storeConnection = store && stores[store]?.connected ? stores[store] : null;
+  const storeCopyId = storeConnection ? game.primaryCopyId : undefined;
 
   async function saveChanges(write: () => Promise<void>, onSaved: () => void) {
     if (saving) return;
@@ -163,6 +163,11 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
             game={game}
             achievements={achievements}
             onBackToOverview={() => setDetailView("overview")}
+            syncing={saving}
+            syncLabel={store === "gog" ? "Sync GOG activity" : "Sync Epic achievements"}
+            onSync={store && storeCopyId ? () => {
+              void saveChanges(() => api.syncStoreActivity(store, game.id, storeCopyId), () => {});
+            } : undefined}
           />
         ) : (
           <>
@@ -189,6 +194,7 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
             }}>
               <Icon name="edit" />Edit game
             </button>
+            <button onClick={() => setArtworkOpen(true)}>Edit artwork</button>
           </div>
         </header>
 
@@ -202,14 +208,14 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                 </span>
               </header>
               <div className="metric-grid activity-metrics">
-                <Metric value={playtime(game.playtimeForever)} label="Playtime" />
+                <Metric value={formatPlaytime(game.playtimeSeconds)} label="Playtime" />
                 <Metric
                   value={achievementMetric}
                   label="Achievements"
                   onClick={() => setDetailView("achievements")}
                 />
                 <Metric
-                  value={game.playtimeTwoWeeks ? playtime(game.playtimeTwoWeeks) : "No recent play"}
+                  value={game.playtimeTwoWeeksSeconds ? formatPlaytime(game.playtimeTwoWeeksSeconds) : "No recent play"}
                   label="Last two weeks"
                 />
                 <Metric value={status.label} label="Library status" />
@@ -360,7 +366,9 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                 <Info label="Added to Nimbi" value={displayLibraryDate(game.addedAt)} />
                 <Info
                   label="Connected account"
-                  value={sourceConnection?.personaName || sourceConnection?.steamId64 || (game.source === "manual" ? "Local library" : "Not linked")}
+                  value={sourceConnection?.personaName || sourceConnection?.steamId64 ||
+                    (storeConnection && (storeConnection.displayName || `${providerLabel(game.source)} account`)) ||
+                    (game.source === "manual" ? "Local library" : "Not linked")}
                 />
               </dl>
               <div className="tag-row">
@@ -389,12 +397,13 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                   {game.igdbId && <small>Record #{game.igdbId} · description, release data and media</small>}
                 </div>
               </div>
+              <SteamMetadata game={game} refresh={() => Promise.all([refresh(), reload()])} />
               <dl>
                 <Info label="Nimbi ID" value={game.id} />
                 {game.providerIds.map(({ providerId, externalId }) => (
                   <Info key={JSON.stringify([providerId, externalId])} label={`${providerLabel(providerId)} ID`} value={externalId} />
                 ))}
-                <Info label="Last provider sync" value={displayLibraryDate(sourceConnection?.lastSyncedAt)} />
+                <Info label="Last provider sync" value={displayLibraryDate(sourceConnection?.lastSyncedAt ?? storeConnection?.lastSyncedAt)} />
                 <Info label="Achievement source" value={achievements.length ? providerLabel(game.source) : "Unavailable"} />
               </dl>
               {steamId && (
@@ -415,6 +424,9 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
           <img src={selectedMedia} alt={`${game.name} full-size media`} />
         </div>
       )}
+
+      {artworkOpen && <ArtworkPicker game={game} close={() => setArtworkOpen(false)}
+        refresh={() => Promise.all([refresh(), reload()])} />}
 
       {editOpen && (
         <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setEditOpen(false)}>

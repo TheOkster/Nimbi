@@ -34,6 +34,13 @@ export function providerGameId(game: LibraryGame, providerId: GameSource) {
   return game.providerIds.find((entry) => entry.providerId === providerId);
 }
 
+export function steamCopyAppIds(game: LibraryGame) {
+  return [...new Set(game.providerIds.flatMap(({ providerId, externalId }) => {
+    const appId = Number(externalId);
+    return providerId === "steam" && /^\d+$/.test(externalId) && appId > 0 && appId <= 0xFFFFFFFF ? [appId] : [];
+  }))];
+}
+
 export type Achievement = {
   id: string;
   name: string;
@@ -55,10 +62,11 @@ export type LibraryGame = {
   storefrontId: string;
   format: "Digital" | "Physical" | "Unknown";
   statusId: string;
-  playtimeForever: number;
-  playtimeTwoWeeks?: number | null;
+  playtimeSeconds: number;
+  playtimeTwoWeeksSeconds?: number | null;
   cover: string;
   hero: string;
+  selectedArtwork?: { coverUrl: string | null; heroUrl: string | null };
   addedAt: string;
   category: string;
   tags: string[];
@@ -72,6 +80,8 @@ export type LibraryGame = {
   igdbId?: number | null;
   igdbRating?: number | null;
   igdbMetadataComplete?: boolean;
+  steamAppId?: number | null;
+  steamMetadataAppId?: number | null;
   artworks?: string[];
   screenshots?: string[];
   achievements: Achievement[];

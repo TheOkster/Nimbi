@@ -33,4 +33,5 @@ public sealed record ImportedCopy(
     string ExternalId,
     int? CompletionPercent,
     int? AchievementsUnlocked,
-    int? AchievementsTotal);
+    int? AchievementsTotal,
+    bool HasPlaytime = true);

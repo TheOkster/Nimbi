@@ -28,11 +28,12 @@ type GameSummary = {
 };
 
 type GameDetails = GameSummary & {
+  selectedArtwork: NonNullable<LibraryGame["selectedArtwork"]>;
   notes: string | null;
   rating: number | null;
   tags: string[];
   metadata: Pick<LibraryGame, "description" | "igdbId" | "igdbRating" | "igdbMetadataComplete" |
-    "artworks" | "screenshots" | "playtimeTwoWeeks"> | null;
+    "artworks" | "screenshots" | "playtimeTwoWeeksSeconds" | "steamAppId" | "steamMetadataAppId"> | null;
 };
 
 export type SteamStatus = {
@@ -45,6 +46,17 @@ export type SteamStatus = {
   libraryPrivate: boolean;
 };
 
+export type AccountStore = "epic" | "gog";
+
+export type StoreStatus = {
+  connected: boolean;
+  displayName: string | null;
+  lastSyncedAt: string | null;
+  importedGameCount: number | null;
+};
+
+type StoreImportResult = { added: number; updated: number; imported: number };
+
 export type ProviderCapability = {
   id: string;
   label: string;
@@ -53,7 +65,28 @@ export type ProviderCapability = {
   librarySync: boolean;
   achievementSync: boolean;
   signInPath: string | null;
+  metadataEnrichment: boolean;
+  artwork: { configured: boolean; saved: boolean; error: string | null } | null;
 };
+
+export type ArtworkProvider = "igdb" | "steamgriddb";
+export type ArtworkSlot = "cover" | "background";
+export type ArtworkPreferences = Record<ArtworkSlot, ArtworkProvider>;
+export type ArtworkCandidate = { url: string; previewUrl: string };
+
+export const artworkProviders: Record<ArtworkProvider, string> = {
+  steamgriddb: "SteamGridDB",
+  igdb: "IGDB",
+};
+
+export type SteamMetadataFailure = { title: string; appId: number; reason: string };
+export type MetadataEnrichmentResult = {
+  enriched: number;
+  skipped: number;
+  unmatched: string[];
+  failures?: SteamMetadataFailure[];
+};
+export type MetadataProvider = "igdb" | "steam";
 
 export type ManualGameInput = {
   title: string;
@@ -77,10 +110,11 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, method = "GET", data?: unknown): Promise<T> {
+async function request<T>(path: string, method = "GET", data?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(path, {
     method,
-    ...(data === undefined ? {} : {
+    signal,
+    ...(data instanceof Blob ? { body: data } : data === undefined ? {} : {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
     }),
@@ -111,9 +145,10 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     storefrontId: copy?.storefront.id ?? "unknown-storefront",
     format: copy?.format ?? "Unknown",
     statusId: game.status.id,
-    playtimeForever: Math.round(game.playtimeSeconds / 60),
+    playtimeSeconds: game.playtimeSeconds,
     cover: game.artwork.coverUrl ?? "",
     hero: game.artwork.heroUrl ?? "",
+    selectedArtwork: detail?.selectedArtwork,
     addedAt: game.addedAt ?? "",
     category: game.category,
     notes: detail?.notes ?? "",
@@ -127,6 +162,10 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
       ...achievement, unlockTime: unlockedAt ? Date.parse(unlockedAt) / 1000 : 0,
     })),
   };
+}
+
+function artworkPath(id: string, slot: ArtworkSlot) {
+  return `/api/games/${encodeURIComponent(id)}/artwork/${slot}`;
 }
 
 export const api = {
@@ -149,7 +188,33 @@ export const api = {
   categorizeGames: (gameIds: string[], category: string) =>
     request<void>("/api/games/category", "PUT", { gameIds, category }),
   loadProviders: () => request<ProviderCapability[]>("/api/providers"),
+  saveArtworkCredentials: (provider: ArtworkProvider, secret: string, clientId?: string) =>
+    request<void>(`/api/artwork/credentials/${provider}`, "PUT", { secret, clientId }),
+  removeArtworkCredentials: (provider: ArtworkProvider) =>
+    request<void>(`/api/artwork/credentials/${provider}`, "DELETE"),
+  loadArtworkPreferences: (signal?: AbortSignal) =>
+    request<ArtworkPreferences>("/api/artwork/preferences", "GET", undefined, signal),
+  saveArtworkPreferences: (preferences: ArtworkPreferences) =>
+    request<void>("/api/artwork/preferences", "PUT", preferences),
+  findArtwork: (id: string, slot: ArtworkSlot, provider: ArtworkProvider, signal: AbortSignal) =>
+    request<ArtworkCandidate[]>(`${artworkPath(id, slot)}/options?provider=${provider}`, "GET", undefined, signal),
+  selectArtwork: (id: string, slot: ArtworkSlot, provider: ArtworkProvider, url: string) =>
+    request<void>(artworkPath(id, slot), "PUT", { provider, url }),
+  uploadArtwork: (id: string, slot: ArtworkSlot, file: File) =>
+    request<void>(`${artworkPath(id, slot)}/upload`, "PUT", file),
+  resetArtwork: (id: string, slot: ArtworkSlot) => request<void>(artworkPath(id, slot), "DELETE"),
+  enrichMetadata: (provider: MetadataProvider, gameIds: string[], signal: AbortSignal) =>
+    request<MetadataEnrichmentResult>(`/api/providers/${provider}/enrich`, "POST", { gameIds }, signal),
+  enrichGameFromSteam: (id: string, storeReference?: string) =>
+    request<MetadataEnrichmentResult>(`/api/games/${encodeURIComponent(id)}/metadata/steam`, "POST", { storeReference }),
   loadSteam: () => request<SteamStatus>("/api/sources/steam"),
   syncSteam: () => request<{ added: number; updated: number; imported: number; libraryPrivate: boolean }>("/api/sources/steam/sync", "POST"),
   disconnectSteam: () => request<void>("/api/sources/steam", "DELETE"),
+  loadStore: (provider: AccountStore) => request<StoreStatus>(`/api/sources/${provider}`),
+  connectStore: (provider: AccountStore, code: string) =>
+    request<StoreImportResult>(`/api/sources/${provider}/connect`, "POST", { code }),
+  syncStore: (provider: AccountStore) => request<StoreImportResult>(`/api/sources/${provider}/sync`, "POST"),
+  disconnectStore: (provider: AccountStore) => request<void>(`/api/sources/${provider}`, "DELETE"),
+  syncStoreActivity: (provider: AccountStore, gameId: string, copyId: string) =>
+    request<void>(`/api/sources/${provider}/achievements/${encodeURIComponent(gameId)}/${encodeURIComponent(copyId)}`, "POST"),
 };

@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
-import { api } from "./api/client";
+import { useEffect, useRef, useState } from "react";
+import { api, type MetadataProvider, type SteamMetadataFailure } from "./api/client";
+import { ArtworkCredentialForm, ArtworkPreferencesForm } from "./ArtworkSettings";
+import StoreSettings from "./StoreSettings";
 import { useConnections } from "./context/ConnectionsContext";
 import { useErrors } from "./context/ErrorContext";
 import { useLibrary } from "./context/LibraryContext";
 import { useNotifications } from "./context/NotificationsContext";
 import Icon from "./Icon";
 import { useRoute } from "./routing/RouteContext";
+import { steamCopyAppIds } from "./types";
 
 const steamMessages: Record<string, string> = {
   connected: "Steam connected and library synced.",
@@ -16,12 +19,17 @@ const steamMessages: Record<string, string> = {
 };
 
 export default function SettingsPage() {
-  const { providers, steam, reload: reloadConnections } = useConnections();
+  const { providers, steam, stores, reload: reloadConnections } = useConnections();
   const { games, reload: reloadLibrary } = useLibrary();
   const { reportError } = useErrors();
   const { addNotification } = useNotifications();
   const { goToLibrary } = useRoute();
   const [busy, setBusy] = useState(false);
+  const enrichment = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState<{ provider: MetadataProvider; done: number; total: number } | null>(null);
+  const [metadataMessage, setMetadataMessage] = useState<{ provider: MetadataProvider; text: string } | null>(null);
+  const [unmatchedTitles, setUnmatchedTitles] = useState<string[]>([]);
+  const [steamFailures, setSteamFailures] = useState<SteamMetadataFailure[]>([]);
   const [message, setMessage] = useState(() => {
     const result = new URLSearchParams(window.location.search).get("steam");
     return result ? steamMessages[result] ?? steamMessages.failed : "";
@@ -33,6 +41,56 @@ export default function SettingsPage() {
     url.searchParams.delete("steam");
     window.history.replaceState(null, "", url);
   }, []);
+  useEffect(() => () => {
+    enrichment.current?.abort();
+    enrichment.current = null;
+  }, []);
+
+  const steamGames = games.filter(game => steamCopyAppIds(game).length === 1);
+
+  async function enrichLibrary(provider: MetadataProvider) {
+    const ids = (provider === "steam" ? steamGames : games).map(game => game.id);
+    if (enrichment.current || !ids.length) return;
+    const controller = new AbortController();
+    enrichment.current = controller;
+    setProgress({ provider, done: 0, total: ids.length });
+    setMetadataMessage(null);
+    setUnmatchedTitles([]);
+    setSteamFailures([]);
+    let enriched = 0;
+    let skipped = 0;
+    const unmatched: string[] = [];
+    const failures: SteamMetadataFailure[] = [];
+    const summary = () => `${enriched} updated · ${skipped} skipped · ${unmatched.length} without a confident match`;
+    try {
+      const batchSize = provider === "steam" ? 1 : 10;
+      for (let offset = 0; offset < ids.length; offset += batchSize) {
+        const batch = ids.slice(offset, offset + batchSize);
+        const result = await api.enrichMetadata(provider, batch, controller.signal);
+        enriched += result.enriched;
+        skipped += result.skipped;
+        unmatched.push(...result.unmatched);
+        failures.push(...(result.failures ?? []));
+        if (enrichment.current === controller) setProgress({ provider, done: offset + batch.length, total: ids.length });
+      }
+      if (enrichment.current === controller) setMetadataMessage({ provider, text: summary() });
+    } catch (error) {
+      if (enrichment.current === controller) {
+        setMetadataMessage({ provider, text: controller.signal.aborted
+          ? `Cancelled. Completed updates were kept. ${summary()}`
+          : `Metadata download stopped. ${summary()}` });
+        if (!controller.signal.aborted) reportError(error instanceof Error ? error.message : String(error));
+      }
+    } finally {
+      if (enrichment.current === controller) {
+        setUnmatchedTitles(unmatched);
+        setSteamFailures(failures);
+        setProgress(null);
+        enrichment.current = null;
+      }
+      await reloadLibrary();
+    }
+  }
 
   async function runSteamAction(action: "sync" | "disconnect") {
     if (busy) return;
@@ -75,33 +133,68 @@ export default function SettingsPage() {
         </header>
         {message && <p className="settings-message" role="status">{message}</p>}
         <div className="provider-grid">
+          <ArtworkPreferencesForm />
           {providers.map((provider) => {
             const isSteam = provider.id === "steam";
+            const isIgdb = provider.id === "igdb";
+            const store = provider.id === "epic" || provider.id === "gog" ? provider.id : null;
+            const metadataProvider = isSteam ? "steam" : isIgdb ? "igdb" : null;
             const connected = isSteam && Boolean(steam?.connected);
+            const connectedLabel = connected || (store && stores[store]?.connected);
             const capabilities = [
               provider.signIn && "Sign-in",
               provider.librarySync && "Library sync",
               provider.achievementSync && "Achievement sync",
+              provider.metadataEnrichment && "Game metadata",
+              provider.artwork?.configured && "Artwork",
             ].filter(Boolean);
             return (
               <article className={`provider-card provider-${provider.id} glass-panel`} key={provider.id}>
                 <header><h2>{provider.label}</h2>
-                  <span className={`provider-status${connected ? " connected" : ""}`}>
-                    {connected ? "Connected" : provider.installed ? "Available" : "Not installed"}
+                  <span className={`provider-status${connectedLabel ? " connected" : ""}`}>
+                    {connectedLabel ? "Connected" : provider.artwork && !provider.artwork.configured ? "Setup required"
+                      : provider.installed ? "Available" : "Not installed"}
                   </span>
                 </header>
                 {capabilities.length > 0 && <p>{capabilities.join(" · ")}</p>}
+                {store && provider.signInPath && <StoreSettings provider={store} label={provider.label} signInUrl={provider.signInPath} />}
                 {connected && <p>{steam?.personaName ?? "Steam account"} · {steam?.importedGameCount ?? 0} imported games</p>}
                 {isSteam && provider.installed && !provider.librarySync && <p>Configure a Steam Web API key on the backend to enable library sync.</p>}
                 {isSteam && steam?.libraryPrivate && <p>Steam game details must be public for library sync.</p>}
-                <footer>
-                  {provider.installed && provider.signIn && provider.signInPath && !connected &&
+                {(provider.id === "igdb" || provider.id === "steamgriddb") && <ArtworkCredentialForm provider={provider.id} />}
+                {isIgdb && provider.metadataEnrichment && <p>Fill in missing artwork, descriptions, release dates, and more.</p>}
+                {isSteam && <p>Download public store metadata for games with a Steam App ID. A Steam account is optional for metadata.</p>}
+                {progress?.provider === provider.id && (
+                  <p role="status">Checked {progress.done} of {progress.total} games…</p>
+                )}
+                {metadataMessage?.provider === provider.id && <p role="status">{metadataMessage.text}</p>}
+                {metadataMessage?.provider === provider.id && unmatchedTitles.length > 0 && (
+                  <details>
+                    <summary>Games without a match ({unmatchedTitles.length})</summary>
+                    <ul>{unmatchedTitles.map((title, index) => <li key={index}>{title}</li>)}</ul>
+                  </details>
+                )}
+                {isSteam && metadataMessage?.provider === "steam" && steamFailures.length > 0 && (
+                  <details open>
+                    <summary>Skipped Steam Store lookups ({steamFailures.length})</summary>
+                    <ul>{steamFailures.map(({ title, appId, reason }, index) =>
+                      <li key={index}><strong>{title} (App ID {appId})</strong>. {reason}</li>)}</ul>
+                  </details>
+                )}
+                {!store && <footer>
+                  {metadataProvider && provider.metadataEnrichment && (
+                    progress?.provider === provider.id
+                      ? <button className="glass-button" onClick={() => enrichment.current?.abort()}>Cancel</button>
+                      : <button className="glass-button" disabled={Boolean(progress) || !(isSteam ? steamGames.length : games.length)}
+                        onClick={() => void enrichLibrary(metadataProvider)}>Download metadata</button>
+                  )}
+                  {isSteam && provider.installed && provider.signIn && provider.signInPath && !connected &&
                     <a className="glass-button" href={provider.signInPath}>Connect {provider.label}</a>}
                   {connected && provider.librarySync &&
                     <button className="glass-button" disabled={busy} onClick={() => void runSteamAction("sync")}>Sync library</button>}
                   {connected &&
                     <button className="glass-button" disabled={busy} onClick={() => void runSteamAction("disconnect")}>Disconnect</button>}
-                </footer>
+                </footer>}
               </article>
             );
           })}

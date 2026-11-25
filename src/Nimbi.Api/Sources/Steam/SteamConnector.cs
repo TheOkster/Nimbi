@@ -42,7 +42,7 @@ public sealed class SteamConnector(SteamWebApiClient webApi) : ISourceConnector
                 "pc",
                 "steam",
                 CopyFormat.Digital,
-                Math.Max(0, (long)game.PlaytimeForever) * 60L,
+                Math.Max(0, (long)game.PlaytimeMinutes) * 60L,
                 lastPlayed,
                 addedAt,
                 appId,

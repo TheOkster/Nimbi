@@ -3,6 +3,10 @@ using Microsoft.Extensions.FileProviders;
 using Nimbi.Api.Libraries;
 using Nimbi.Api.Libraries.Sqlite;
 using Nimbi.Api.Models;
+using Nimbi.Api.Sources;
+using Nimbi.Api.Sources.Epic;
+using Nimbi.Api.Sources.Gog;
+using Nimbi.Api.Sources.Igdb;
 using Nimbi.Api.Sources.Steam;
 
 namespace Nimbi.Api;
@@ -43,6 +47,28 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 });
 
 builder.Services.Configure<SteamOptions>(builder.Configuration.GetSection(SteamOptions.SectionName));
+builder.Services.Configure<IgdbOptions>(builder.Configuration.GetSection("Igdb"));
+builder.Services.Configure<SteamGridDbOptions>(builder.Configuration.GetSection("SteamGridDb"));
+builder.Services.AddHttpClient("Twitch", client =>
+{
+    client.BaseAddress = new Uri("https://id.twitch.tv/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+});
+builder.Services.AddHttpClient("Igdb", client =>
+{
+    client.BaseAddress = new Uri("https://api.igdb.com/v4/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+});
+builder.Services.AddSingleton<IgdbClient>();
+builder.Services.AddSingleton<IgdbEnricher>();
+builder.Services.AddHttpClient("SteamGridDB", client =>
+{
+    client.BaseAddress = new Uri("https://www.steamgriddb.com/api/v2/");
+    client.Timeout = TimeSpan.FromSeconds(20);
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<SteamGridDbClient>();
+builder.Services.AddSingleton<ProviderCredentials>();
+builder.Services.AddSingleton<SqliteArtworkStore>();
 
 builder.Services.AddCors(options =>
 {
@@ -78,6 +104,21 @@ builder.Services.AddHttpClient<SteamWebApiClient>(client =>
     ConfigureSteamClient(client);
     client.BaseAddress = new Uri("https://api.steampowered.com");
 });
+builder.Services.AddHttpClient("SteamStore", client =>
+{
+    ConfigureSteamClient(client);
+    client.BaseAddress = new Uri("https://store.steampowered.com/");
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<SteamStoreMetadata>();
+builder.Services.AddHttpClient<EpicClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<GogClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
+    // GOG's token endpoint requires credentials in the query string.
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddSingleton<SqliteStoreConnections>();
+builder.Services.AddSingleton<StoreConnectionService<EpicClient>>();
+builder.Services.AddSingleton<StoreConnectionService<GogClient>>();
 builder.Services.AddSingleton<SteamConnector>();
 builder.Services.AddSingleton<SteamConnectionService>();
 
@@ -106,6 +147,11 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapLibraryEdits();
 app.MapProviderCapabilities();
+app.MapIgdb();
+app.MapSteamMetadata();
+app.MapStoreAccount<EpicClient>("epic");
+app.MapStoreAccount<GogClient>("gog");
+app.MapArtwork();
 
 app.MapGet("/api/games", async (
     string? search,

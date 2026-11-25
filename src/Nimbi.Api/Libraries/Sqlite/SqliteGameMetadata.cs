@@ -1,0 +1,52 @@
+using System.Text.Json;
+using Nimbi.Api.Models;
+
+namespace Nimbi.Api.Libraries.Sqlite;
+
+public sealed partial class SqliteGameRepository
+{
+    public bool ApplyIgdbMetadata(Guid id, int igdbId, double? rating, GameMetadataPatch patch) =>
+        ApplyMetadata(id, patch, game =>
+            game.Metadata?.IgdbMetadataComplete != true
+                && (game.Metadata?.IgdbId is null or <= 0 || game.Metadata.IgdbId == igdbId),
+            metadata => metadata with
+            {
+                IgdbId = igdbId,
+                IgdbRating = metadata.IgdbRating ?? rating,
+                IgdbMetadataComplete = true
+            });
+
+    public bool ApplySteamMetadata(Guid id, uint appId, GameMetadataPatch patch, uint? storeAppId = null) =>
+        ApplyMetadata(id, patch, game => game.Metadata?.SteamAppId is null,
+            metadata => metadata with { SteamAppId = appId, SteamMetadataAppId = storeAppId });
+
+    private bool ApplyMetadata(Guid id, GameMetadataPatch patch, Func<Game, bool> canApply,
+        Func<GameMetadata, GameMetadata> applyProviderDetails) => Write((connection, tx) =>
+    {
+        var game = LoadGames(connection, id, tx).SingleOrDefault();
+        if (game is null || !canApply(game)) return false;
+
+        var existing = game.Metadata ?? new GameMetadata(null, null, null, null, null, null, null);
+        var metadata = applyProviderDetails(existing with
+        {
+            Description = Clean(existing.Description) ?? Clean(patch.Description),
+            Artworks = existing.Artworks is { Count: > 0 } ? existing.Artworks : patch.Artworks,
+            Screenshots = existing.Screenshots is { Count: > 0 } ? existing.Screenshots : patch.Screenshots
+        });
+        Execute(connection, tx, """
+            UPDATE games SET metadata_json=$metadata, release_date=COALESCE(release_date,$releaseDate),
+              cover_url=COALESCE(NULLIF(TRIM(cover_url),''),$cover),
+              hero_url=COALESCE(NULLIF(TRIM(hero_url),''),$hero)
+            WHERE id=$id;
+            """, ("$metadata", JsonSerializer.Serialize(metadata, SqliteJson.Options)),
+            ("$releaseDate", SqliteJson.FormatDate(patch.ReleaseDate)), ("$cover", patch.Artwork.CoverUrl),
+            ("$hero", patch.Artwork.HeroUrl), ("$id", id));
+        if (game.Genres.Count == 0 && patch.Genres.Count > 0)
+            SqliteNamedEntities.ReplaceGameGenres(connection, tx, id, patch.Genres);
+        if (game.Developers.Count == 0 && patch.Developers.Count > 0)
+            SqliteNamedEntities.ReplaceGameDevelopers(connection, tx, id, patch.Developers);
+        if (game.Publishers.Count == 0 && patch.Publishers.Count > 0)
+            SqliteNamedEntities.ReplaceGamePublishers(connection, tx, id, patch.Publishers);
+        return true;
+    });
+}

@@ -73,7 +73,8 @@ public sealed partial class SqliteGameRepository
             record.Tags is { Length: > 0 } ? record.Tags : existing?.User.Tags ?? [],
             Category(record.Category ?? existing?.User.Category));
         var metadata = existing?.Metadata ?? new GameMetadata(record.Description, record.IgdbId, record.IgdbRating,
-            record.IgdbMetadataComplete, record.Artworks, record.Screenshots, record.PlaytimeTwoWeeks);
+            record.IgdbMetadataComplete, record.Artworks, record.Screenshots,
+            record.PlaytimeTwoWeeks is { } recentMinutes ? MinutesToSeconds(recentMinutes) : null);
         var platformId = EnsureLegacyItem(connection, tx, "platform",
             Clean(record.PlatformId) ?? (Clean(record.Platform) is null ? copy?.PlatformId : null), record.Platform);
         var storefrontId = EnsureLegacyItem(connection, tx, "storefront",
@@ -87,7 +88,7 @@ public sealed partial class SqliteGameRepository
             {
                 Id = Guid.NewGuid(), SourceId = sourceId, ExternalId = externalId, PlatformId = platformId,
                 StorefrontId = storefrontId, Format = format, AddedAt = record.AddedAt ?? DateTimeOffset.UtcNow,
-                PlaytimeSeconds = Math.Clamp(record.PlaytimeForever ?? 0, 0, long.MaxValue / 60) * 60
+                PlaytimeSeconds = MinutesToSeconds(record.PlaytimeForever ?? 0)
             };
             var created = new Game
             {
@@ -154,6 +155,8 @@ public sealed partial class SqliteGameRepository
             WHERE id=$id;
             """, ("$id", copy.Id));
     }
+
+    private static long MinutesToSeconds(long minutes) => Math.Clamp(minutes, 0, long.MaxValue / 60) * 60;
 
     private static string[] SingleLabel(string? label) => Clean(label) is { } value ? [value] : [];
 

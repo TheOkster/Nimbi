@@ -66,6 +66,7 @@ public sealed record GameDetails(
     IReadOnlyList<string> Tags,
     string Category,
     GameMetadata? Metadata,
+    Artwork SelectedArtwork,
     AchievementProgress? Achievements,
     IReadOnlyList<GameCopyDto> Copies);
 

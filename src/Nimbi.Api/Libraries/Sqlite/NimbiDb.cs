@@ -5,7 +5,7 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
 {
-    public const int SchemaVersion = 6;
+    public const int SchemaVersion = 10;
 
     private readonly object _initGate = new();
     private volatile bool _initialized;
@@ -138,6 +138,83 @@ public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
                 """;
             command.ExecuteNonQuery();
             version = 6;
+        }
+
+        if (version == 6)
+        {
+            command.CommandText = """
+                UPDATE games
+                SET metadata_json = json_remove(
+                    CASE
+                        WHEN json_type(metadata_json, '$.playtimeTwoWeeksSeconds') IS NOT NULL THEN metadata_json
+                        ELSE json_set(metadata_json, '$.playtimeTwoWeeksSeconds',
+                            CASE json_type(metadata_json, '$.playtimeTwoWeeks')
+                                WHEN 'integer' THEN MIN(MAX(json_extract(metadata_json, '$.playtimeTwoWeeks'), 0), $maxMinutes) * 60
+                                ELSE NULL
+                            END)
+                    END,
+                    '$.playtimeTwoWeeks')
+                WHERE json_type(metadata_json, '$.playtimeTwoWeeks') IS NOT NULL;
+                """;
+            command.Parameters.AddWithValue("$maxMinutes", long.MaxValue / 60);
+            command.ExecuteNonQuery();
+            command.Parameters.Clear();
+            version = 7;
+        }
+
+        if (version == 7)
+        {
+            command.CommandText = """
+                CREATE TABLE game_artwork (
+                    game_id TEXT COLLATE NOCASE NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+                    slot TEXT NOT NULL CHECK (slot IN ('cover', 'background')),
+                    url TEXT,
+                    image BLOB,
+                    content_type TEXT,
+                    revision TEXT NOT NULL,
+                    PRIMARY KEY (game_id, slot),
+                    CHECK ((url IS NOT NULL AND image IS NULL AND content_type IS NULL) OR
+                        (url IS NULL AND image IS NOT NULL AND content_type IS NOT NULL))
+                );
+                CREATE TABLE artwork_preferences (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    cover TEXT NOT NULL CHECK (cover IN ('igdb', 'steamgriddb')),
+                    background TEXT NOT NULL CHECK (background IN ('igdb', 'steamgriddb'))
+                );
+                """;
+            command.ExecuteNonQuery();
+            version = 8;
+        }
+
+        if (version == 8)
+        {
+            command.CommandText = """
+                CREATE TABLE epic_connection (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    display_name TEXT,
+                    last_synced_at TEXT,
+                    imported_count INTEGER
+                );
+                """;
+            command.ExecuteNonQuery();
+            version = 9;
+        }
+
+        if (version == 9)
+        {
+            command.CommandText = """
+                CREATE TABLE store_connections (
+                    provider TEXT PRIMARY KEY,
+                    display_name TEXT,
+                    last_synced_at TEXT,
+                    imported_count INTEGER
+                );
+                INSERT INTO store_connections
+                SELECT 'epic', display_name, last_synced_at, imported_count FROM epic_connection WHERE id = 1;
+                DROP TABLE epic_connection;
+                """;
+            command.ExecuteNonQuery();
+            version = 10;
         }
 
         command.CommandText = """

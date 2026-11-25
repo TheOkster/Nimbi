@@ -23,7 +23,7 @@ export default function Artwork({
   }, [game.cover]);
 
   if (failed) {
-    return <div className={`cover-fallback ${className || ""}`}>{game.name}</div>;
+    return <div className={`cover-fallback ${className || ""}`} aria-hidden="true"><span>{game.name}</span></div>;
   }
 
   return (
