@@ -7,7 +7,7 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 public sealed partial class SqliteGameRepository
 {
-    internal (LibraryImportResult Games, int Linked, List<NintendoContent> Unlinked, int PhysicalAdded) MergeNintendo(
+    internal (LibraryImportResult Games, int Linked, List<NintendoContent> Unlinked, int InferredBaseAdded) MergeNintendo(
         IEnumerable<ImportedTitle> titles, IReadOnlyDictionary<string, NintendoContent> content, CancellationToken ct)
     {
         using var connection = db.OpenConnection();
@@ -22,19 +22,19 @@ public sealed partial class SqliteGameRepository
         var games = MergeImported(connection, transaction, "nintendo", titles, ct);
         var unlinked = new List<NintendoContent>();
         var linked = 0;
-        var physicalAdded = 0;
+        var inferredBaseAdded = 0;
         var editionsAdded = 0;
 
         foreach (var (id, entitlement) in content)
         {
             ct.ThrowIfCancellationRequested();
             var original = FindNintendoOriginal(connection, transaction, id);
-            if (original is null && entitlement.PhysicalBase is { } physicalBase)
+            if (original is null && entitlement.InferredBase is { } inferredBase)
             {
-                var created = ToGame("nintendo", physicalBase);
+                var created = ToGame("nintendo", inferredBase);
                 SqliteGameWriter.UpsertGame(connection, transaction, created);
                 SetNintendoContent(connection, transaction, created.Copies[0].Id, entitlement);
-                physicalAdded++;
+                inferredBaseAdded++;
             }
             else if (original is not null)
             {
@@ -50,7 +50,7 @@ public sealed partial class SqliteGameRepository
                 unlinked.Add(entitlement);
             }
 
-            if ((original is not null || entitlement.PhysicalBase is not null) && (entitlement.HasDlc || entitlement.HasUpgrade))
+            if ((original is not null || entitlement.InferredBase is not null) && (entitlement.HasDlc || entitlement.HasUpgrade))
                 linked++;
 
             if (entitlement.Edition is not { } edition) continue;
@@ -59,12 +59,12 @@ public sealed partial class SqliteGameRepository
             {
                 var created = ToGame("nintendo", edition);
                 // Both records refer to the same Nintendo application. The edition gets its own Nimbi ID.
-                var hasPhysicalSwitchOriginal = original is { Platform: "nintendo-switch", Format: CopyFormat.Physical } ||
-                    (original is null && entitlement.PhysicalBase?.Copy is { PlatformId: "nintendo-switch", Format: CopyFormat.Physical });
+                var hasNonDigitalSwitchOriginal = original is { Platform: "nintendo-switch", Format: not CopyFormat.Digital } ||
+                    (original is null && entitlement.InferredBase?.Copy is { PlatformId: "nintendo-switch" });
                 var copy = created.Copies[0] with
                 {
                     ExternalId = null,
-                    Format = hasPhysicalSwitchOriginal ? null : edition.Copy.Format
+                    Format = hasNonDigitalSwitchOriginal ? null : edition.Copy.Format
                 };
                 SqliteGameWriter.UpsertGame(connection, transaction, created with { Copies = [copy] });
                 LinkNintendoEdition(connection, transaction, id, copy.Id);
@@ -77,9 +77,9 @@ public sealed partial class SqliteGameRepository
 
         ct.ThrowIfCancellationRequested();
         transaction.Commit();
-        var added = physicalAdded + editionsAdded;
+        var added = inferredBaseAdded + editionsAdded;
         games = games with { Added = games.Added + added, Imported = games.Imported + added };
-        return (games, linked, unlinked, physicalAdded);
+        return (games, linked, unlinked, inferredBaseAdded);
     }
 
     private static void RelinkPreviousNintendoEdition(SqliteConnection connection, SqliteTransaction tx, string applicationId)

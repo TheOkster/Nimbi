@@ -76,7 +76,7 @@ export default function NintendoSettings({ available }: { available: boolean }) 
       {result && (
         <>
           <p role="status">
-            {result.added} games added{result.physicalAdded > 0 && ` (${result.physicalAdded} physical)`} · {result.updated} existing games synced
+            {result.added} games added{result.inferredBaseAdded > 0 && ` (${result.inferredBaseAdded} inferred base games)`} · {result.updated} existing games synced
             {result.linkedContent > 0 && ` · DLC or upgrades linked to ${result.linkedContent} copies`}
             {result.borrowed > 0 && ` · ${result.borrowed} borrowed cards skipped`}
           </p>

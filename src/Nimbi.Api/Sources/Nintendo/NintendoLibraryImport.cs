@@ -25,14 +25,14 @@ public sealed class NintendoLibraryImport
         var mapped = NintendoCardMapper.Map(cards, DateTimeOffset.UtcNow, ct);
         var result = _library.MergeNintendo(mapped.Titles.Values, mapped.Content, ct);
         var issues = mapped.Issues.Concat(result.Unlinked.Select(item => new NintendoImportIssue(item.Title,
-            "Nintendo did not provide enough information to add the physical base game."))).ToArray();
+            "Nintendo did not provide enough information to add the base game."))).ToArray();
         if (result.Games.Imported > 0 || result.Linked > 0) _updates.NotifyUpdated();
         if (result.Games.Imported > 0) _metadata.Request();
 
-        return new(result.Games.Added, result.Games.Updated, result.Linked, mapped.Borrowed, issues, result.PhysicalAdded);
+        return new(result.Games.Added, result.Games.Updated, result.Linked, mapped.Borrowed, issues, result.InferredBaseAdded);
     }
 }
 
 public sealed record NintendoImportIssue(string Title, string Reason);
 public sealed record NintendoImportResult(int Added, int Updated, int LinkedContent, int Borrowed,
-    IReadOnlyList<NintendoImportIssue> Issues, int PhysicalAdded);
+    IReadOnlyList<NintendoImportIssue> Issues, int InferredBaseAdded);

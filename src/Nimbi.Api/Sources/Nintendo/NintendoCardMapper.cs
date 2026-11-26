@@ -77,12 +77,13 @@ internal static class NintendoCardMapper
             if (download || upgrade || hasEdition)
             {
                 var previous = content.GetValueOrDefault(externalId);
-                var physicalPlatform = hasEdition ? Switch : platform;
-                var physicalBase = !hasDigitalOriginal && physicalPlatform is not null && originalTitle is not null
-                    ? BuildTitle(originalTitle, publisher, physicalPlatform, externalId, addedAt, CopyFormat.Physical)
+                var basePlatform = hasEdition ? Switch : platform;
+                // A Switch 2 Edition entitlement doesn't tell us how the original Switch game was acquired.
+                var inferredBase = !hasDigitalOriginal && basePlatform is not null && originalTitle is not null
+                    ? BuildTitle(originalTitle, publisher, basePlatform, externalId, addedAt, hasEdition ? null : CopyFormat.Physical)
                     : null;
-                if (previous?.PhysicalBase is { } previousBase && (!hasEdition || physicalBase is null))
-                    physicalBase = previousBase;
+                if (previous?.InferredBase is { } previousBase && (!hasEdition || inferredBase is null))
+                    inferredBase = previousBase;
 
                 editionTitle ??= previous?.Edition?.Title;
                 if (hasEdition && editionTitle is null && originalTitle is not null)
@@ -91,7 +92,7 @@ internal static class NintendoCardMapper
                     ? BuildTitle(editionTitle, publisher, Switch2, externalId, addedAt, CopyFormat.Digital)
                     : previous?.Edition;
                 content[externalId] = new(label, download || previous?.HasDlc == true, upgrade || previous?.HasUpgrade == true,
-                    physicalBase, edition);
+                    inferredBase, edition);
             }
 
             if (!hasDigitalOriginal) continue;
@@ -119,9 +120,14 @@ internal static class NintendoCardMapper
     }
 
     private static ImportedTitle BuildTitle(string title, string? publisher, string platform, string externalId,
-        DateTimeOffset addedAt, CopyFormat format) =>
+        DateTimeOffset addedAt, CopyFormat? format) =>
         new(title, [], string.IsNullOrEmpty(publisher) ? [] : [publisher], [], null, Artwork.None,
-            new ImportedCopy(platform, format == CopyFormat.Physical ? "nintendo-retail" : "nintendo-eshop",
+            new ImportedCopy(platform, format switch
+                {
+                    CopyFormat.Physical => "nintendo-retail",
+                    CopyFormat.Digital => "nintendo-eshop",
+                    _ => "unknown-storefront"
+                },
                 format, 0, null, addedAt, externalId, null, null, null, HasPlaytime: false));
 
     private static string? Platform(NintendoPortalCards.Card card)
@@ -139,7 +145,7 @@ internal static class NintendoCardMapper
     }
 }
 
-internal sealed record NintendoContent(string Title, bool HasDlc, bool HasUpgrade, ImportedTitle? PhysicalBase,
+internal sealed record NintendoContent(string Title, bool HasDlc, bool HasUpgrade, ImportedTitle? InferredBase,
     ImportedTitle? Edition);
 internal sealed record NintendoCardMapping(IReadOnlyDictionary<string, ImportedTitle> Titles,
     IReadOnlyDictionary<string, NintendoContent> Content, IReadOnlyList<NintendoImportIssue> Issues, int Borrowed);

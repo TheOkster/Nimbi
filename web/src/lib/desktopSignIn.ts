@@ -9,7 +9,7 @@ type Provider = AccountStore | "nintendo";
 type ImportResult = { added: number; updated: number };
 export type NintendoImportResult = ImportResult & {
   linkedContent: number;
-  physicalAdded: number;
+  inferredBaseAdded: number;
   borrowed: number;
   issues: { title: string; reason: string }[];
 };
