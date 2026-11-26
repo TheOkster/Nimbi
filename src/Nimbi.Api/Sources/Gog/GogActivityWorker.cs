@@ -1,7 +1,5 @@
 using System.Threading.Channels;
 using Nimbi.Api.Libraries;
-using Nimbi.Api.Sources.Epic;
-using Nimbi.Api.Sources.Steam;
 
 namespace Nimbi.Api.Sources.Gog;
 
@@ -21,7 +19,6 @@ internal sealed class GogActivityQueue
 }
 
 internal sealed class GogActivityWorker(GogActivityQueue queue, StoreConnectionService<GogClient> store,
-    StoreConnectionService<EpicClient> epic, SteamConnectionService steam,
     LibraryUpdates updates, ILogger<GogActivityWorker> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -58,28 +55,6 @@ internal sealed class GogActivityWorker(GogActivityQueue queue, StoreConnectionS
                 foreach (var (status, count) in failures)
                     logger.LogWarning("GOG activity was unavailable for {Count} game(s) (status {Status}).", count, status);
             }
-            try
-            {
-                if ((await steam.GetStatusAsync(stoppingToken)).Connected)
-                {
-                    await steam.SyncAsync(stoppingToken);
-                    updates.NotifyUpdated();
-                }
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
-            catch (Exception error) { logger.LogWarning("Steam launch sync failed ({ErrorType}).", error.GetType().Name); }
-            try
-            {
-                if (epic.Status().Connected)
-                {
-                    await epic.SyncAsync(stoppingToken);
-                    updates.NotifyUpdated();
-                    await epic.SyncLibraryActivityAsync(updates.NotifyUpdated,
-                        status => logger.LogWarning("Epic activity sync failed (status {Status}).", status), stoppingToken);
-                }
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
-            catch (Exception error) { logger.LogWarning("Epic launch sync failed ({ErrorType}).", error.GetType().Name); }
         }
     }
 }

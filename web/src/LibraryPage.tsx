@@ -7,7 +7,7 @@ import Icon from "./Icon";
 import { useErrors } from "./context/ErrorContext";
 import { formatGamePlaytime } from "./lib/formatPlaytime";
 import { useRoute } from "./routing/RouteContext";
-import { gameKey, libraryStatus, platformKey, UNKNOWN_STOREFRONT_ID, type LibraryGame } from "./types";
+import { gameKey, libraryStatus, platformKey, UNKNOWN_STOREFRONT_ID, type CopyFormat, type LibraryGame } from "./types";
 
 type SortMode = "Recently added" | "Name A–Z" | "Most played";
 type ViewMode = "grid" | "list";
@@ -68,7 +68,7 @@ export default function LibraryPage() {
     name: "",
     platform: "",
     storefrontId: UNKNOWN_STOREFRONT_ID,
-    format: "Physical" as "Physical" | "Digital",
+    format: "Physical" as CopyFormat | null,
     cover: "",
   });
   const [sort, setSort] = useState<SortMode>("Recently added");
@@ -80,10 +80,10 @@ export default function LibraryPage() {
   const platformOptions = useMemo(() => catalogOptions(games, gamePlatforms, catalog.platforms), [games, catalog]);
   const sourceOptions = useMemo(() => catalogOptions(games, gameSources, catalog.sources), [games, catalog]);
   const formatOptions = useMemo(() => {
-    const counts = optionCounts(games.map((game) => game.format));
+    const counts = optionCounts(games.map((game) => game.format ?? "Unknown"));
     return (["Digital", "Physical", "Unknown"] as const)
       .filter((value) => counts.has(value))
-      .map((value) => ({ value, label: value, count: counts.get(value) || 0 }));
+      .map((value) => ({ value, label: value === "Unknown" ? "Unspecified" : value, count: counts.get(value) || 0 }));
   }, [games]);
   const statusOptions = useMemo(() => catalogOptions(
     games, (game) => [libraryStatus(catalog, game.statusId)], catalog.statuses,
@@ -97,7 +97,7 @@ export default function LibraryPage() {
       game.name.toLowerCase().includes(query.toLowerCase())
       && (!platforms.length || gamePlatforms(game).some(({ id }) => platforms.includes(id)))
       && (!sources.length || gameSources(game).some(({ id }) => sources.includes(id)))
-      && (!formats.length || formats.includes(game.format))
+      && (!formats.length || formats.includes(game.format ?? "Unknown"))
       && (!statuses.length || statuses.includes(game.statusId)));
     return [...matches].sort((left, right) => {
       if (sort === "Name A–Z") return left.name.localeCompare(right.name);
@@ -308,7 +308,8 @@ export default function LibraryPage() {
                 <FilterChip key={`source-${value}`} label={sourceOptions.find((option) => option.value === value)?.label ?? value} onRemove={() => toggleFilter(value, sources, setSources)} />
               ))}
               {formats.map((value) => (
-                <FilterChip key={`format-${value}`} label={value} onRemove={() => toggleFilter(value, formats, setFormats)} />
+                <FilterChip key={`format-${value}`} label={formatOptions.find(option => option.value === value)?.label ?? value}
+                  onRemove={() => toggleFilter(value, formats, setFormats)} />
               ))}
               {statuses.map((value) => (
                 <FilterChip key={`status-${value}`} label={libraryStatus(catalog, value).label} onRemove={() => toggleFilter(value, statuses, setStatuses)} />
@@ -416,10 +417,10 @@ export default function LibraryPage() {
                 <label>
                   Format
                   <select
-                    value={manual.format}
-                    onChange={(event) => setManual({ ...manual, format: event.target.value as "Physical" | "Digital" })}
+                    value={manual.format ?? ""}
+                    onChange={(event) => setManual({ ...manual, format: (event.target.value || null) as CopyFormat | null })}
                   >
-                    <option>Physical</option><option>Digital</option>
+                    <option value="">Unspecified</option><option>Physical</option><option>Digital</option>
                   </select>
                 </label>
               </div>

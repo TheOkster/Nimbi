@@ -1,6 +1,8 @@
-import type { CatalogItem, LibraryCatalog, LibraryGame } from "../types";
+import type { CatalogItem, CopyFormat, LibraryCatalog, LibraryGame } from "../types";
+import type { AccountStore } from "../lib/storeAccounts";
 
-type CopyFormat = "Digital" | "Physical";
+export type { AccountStore } from "../lib/storeAccounts";
+
 
 type GameCopy = {
   id: string;
@@ -48,8 +50,6 @@ export type SteamStatus = {
   libraryPrivate: boolean;
 };
 
-export type AccountStore = "epic" | "gog" | "playstation";
-
 export type StoreStatus = {
   connected: boolean;
   displayName: string | null;
@@ -67,6 +67,7 @@ export type ProviderCapability = {
   librarySync: boolean;
   achievementSync: boolean;
   signInPath: string | null;
+  accountFlow: "standard" | "nintendo" | null;
   metadataEnrichment: boolean;
   artwork: { configured: boolean; saved: boolean; error: string | null } | null;
 };
@@ -94,7 +95,7 @@ export type ManualGameInput = {
   title: string;
   platformId: string;
   storefrontId: string;
-  format: CopyFormat;
+  format: CopyFormat | null;
   coverUrl?: string;
 };
 
@@ -148,7 +149,7 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     })),
     source: copy?.source.id ?? "manual",
     storefrontId: copy?.storefront.id ?? "unknown-storefront",
-    format: copy?.format ?? "Unknown",
+    format: copy?.format ?? null,
     statusId: game.status.id,
     playtimeSeconds: game.playtimeSeconds,
     cover: game.artwork.coverUrl ?? "",
@@ -216,8 +217,8 @@ export const api = {
   syncSteam: () => request<{ added: number; updated: number; imported: number; libraryPrivate: boolean }>("/api/sources/steam/sync", "POST"),
   disconnectSteam: () => request<void>("/api/sources/steam", "DELETE"),
   loadStore: (provider: AccountStore) => request<StoreStatus>(`/api/sources/${provider}`),
-  loadGogActivityRevision: (signal: AbortSignal) =>
-    request<{ revision: number; syncing: boolean }>("/api/sources/gog/activity-revision", "GET", undefined, signal),
+  loadLibraryRevision: (signal: AbortSignal) =>
+    request<{ revision: number; gogActivitySyncing: boolean }>("/api/library/revision", "GET", undefined, signal),
   connectStore: (provider: AccountStore, code: string) =>
     request<StoreImportResult>(`/api/sources/${provider}/connect`, "POST", { code }),
   syncStore: (provider: AccountStore) => request<StoreImportResult>(`/api/sources/${provider}/sync`, "POST"),

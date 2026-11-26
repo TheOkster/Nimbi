@@ -12,7 +12,7 @@ public sealed record FilterOption(string Id, string Label);
 
 public sealed record AchievementProgress(int Unlocked, int Total);
 
-public sealed record CreateManualGame(string Title, string PlatformId, string StorefrontId, CopyFormat Format, string? CoverUrl);
+public sealed record CreateManualGame(string Title, string PlatformId, string StorefrontId, CopyFormat? Format, string? CoverUrl);
 public sealed record EditGameDetails(string StatusId, string? Category, IReadOnlyList<string>? Tags,
     Guid? CopyId, string PlatformId, string StorefrontId, CopyFormat? Format);
 public sealed record EditGamePersonal(string? Notes, int? Rating);

@@ -109,7 +109,7 @@ internal static class SqliteGameWriter
                 UPDATE copies SET
                   playtime_seconds = COALESCE($playtime, playtime_seconds),
                   last_played = COALESCE($lastPlayed, last_played),
-                  format = COALESCE(format, $format),
+                  format = CASE WHEN format_is_user_set = 1 THEN format ELSE COALESCE(format, $format) END,
                   completion_percent = COALESCE($completion, completion_percent),
                   achievements_unlocked = COALESCE($unlocked, achievements_unlocked),
                   achievements_total = COALESCE($total, achievements_total)

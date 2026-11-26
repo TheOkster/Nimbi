@@ -7,7 +7,7 @@ type LibraryContextValue = {
   catalog: LibraryCatalog;
   ready: boolean;
   loadError: string | null;
-  gogActivityRevision: number;
+  libraryRevision: number;
   gogActivitySyncing: boolean;
   reload: () => Promise<void>;
 };
@@ -19,7 +19,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [catalog, setCatalog] = useState<LibraryCatalog>({ platforms: [], sources: [], storefronts: [], statuses: [] });
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [gogActivityRevision, setGogActivityRevision] = useState(0);
+  const [libraryRevision, setLibraryRevision] = useState(0);
   const [gogActivitySyncing, setGogActivitySyncing] = useState(false);
   const revision = useRef(0);
 
@@ -49,12 +49,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     let lastRevision = 0;
     async function poll() {
       try {
-        const { revision: activityRevision, syncing } = await api.loadGogActivityRevision(controller.signal);
+        const { revision: currentRevision, gogActivitySyncing } = await api.loadLibraryRevision(controller.signal);
         if (controller.signal.aborted) return;
-        setGogActivitySyncing(syncing);
-        if (activityRevision !== lastRevision) {
-          lastRevision = activityRevision;
-          setGogActivityRevision(activityRevision);
+        setGogActivitySyncing(gogActivitySyncing);
+        if (currentRevision !== lastRevision) {
+          lastRevision = currentRevision;
+          setLibraryRevision(currentRevision);
           void reload();
         }
       } catch { /* A temporary sync status failure should not replace the library. */ }
@@ -66,7 +66,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [reload]);
 
-  return <LibraryContext.Provider value={{ games, catalog, ready, loadError, reload, gogActivityRevision, gogActivitySyncing }}>
+  return <LibraryContext.Provider value={{ games, catalog, ready, loadError, reload, libraryRevision, gogActivitySyncing }}>
     {children}
   </LibraryContext.Provider>;
 }

@@ -136,6 +136,8 @@ builder.Services.AddSingleton<GogActivityQueue>();
 builder.Services.AddHostedService<GogActivityWorker>();
 builder.Services.AddSingleton<SteamConnector>();
 builder.Services.AddSingleton<SteamConnectionService>();
+if (hostOptions?.StaticFilesPath is not null)
+    builder.Services.AddHostedService<StartupSyncWorker>();
 
 var app = builder.Build();
 
@@ -168,13 +170,17 @@ app.MapSteamMetadata();
 app.MapStoreAccount<EpicClient>("epic");
 app.MapStoreAccount<GogClient>("gog");
 app.MapStoreAccount<PlayStationClient>("playstation");
+app.MapGet("/api/library/revision", (GogActivityQueue queue, LibraryUpdates updates, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return new { revision = updates.Revision, gogActivitySyncing = queue.IsSyncing };
+});
+// Retain the previous status route for clients built before the library revision endpoint.
 app.MapGet("/api/sources/gog/activity-revision", (GogActivityQueue queue, LibraryUpdates updates, HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
     return new { revision = updates.Revision, syncing = queue.IsSyncing };
 });
-if (hostOptions?.StaticFilesPath is not null)
-    app.Services.GetRequiredService<GogActivityQueue>().Request();
 app.MapArtwork();
 
 app.MapGet("/api/games", async (

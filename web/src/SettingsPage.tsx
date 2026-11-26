@@ -3,6 +3,7 @@ import { api, type MetadataProvider, type SteamMetadataFailure } from "./api/cli
 import { ArtworkCredentialForm, ArtworkPreferencesForm } from "./ArtworkSettings";
 import StoreSettings from "./StoreSettings";
 import NintendoSettings from "./NintendoSettings";
+import { getStoreAccount } from "./lib/storeAccounts";
 import { useConnections } from "./context/ConnectionsContext";
 import { useErrors } from "./context/ErrorContext";
 import { useLibrary } from "./context/LibraryContext";
@@ -138,7 +139,7 @@ export default function SettingsPage() {
           {providers.map((provider) => {
             const isSteam = provider.id === "steam";
             const isIgdb = provider.id === "igdb";
-            const store = provider.id === "epic" || provider.id === "gog" || provider.id === "playstation" ? provider.id : null;
+            const store = getStoreAccount(provider);
             const metadataProvider = isSteam ? "steam" : isIgdb ? "igdb" : null;
             const connected = isSteam && Boolean(steam?.connected);
             const connectedLabel = connected || (store && stores[store]?.connected);
@@ -158,8 +159,9 @@ export default function SettingsPage() {
                   </span>
                 </header>
                 {capabilities.length > 0 && <p>{capabilities.join(" · ")}</p>}
-                {store && provider.signInPath && <StoreSettings provider={store} label={provider.label} signInUrl={provider.signInPath} />}
-                {provider.id === "nintendo" && <NintendoSettings available={provider.librarySync} />}
+                {store && provider.signIn && provider.signInPath && <StoreSettings provider={store} label={provider.label}
+                  signInUrl={provider.signInPath} librarySync={provider.librarySync} />}
+                {provider.accountFlow === "nintendo" && <NintendoSettings available={provider.librarySync} />}
                 {connected && <p>{steam?.personaName ?? "Steam account"} · {steam?.importedGameCount ?? 0} imported games</p>}
                 {isSteam && provider.installed && !provider.librarySync && <p>Configure a Steam Web API key on the backend to enable library sync.</p>}
                 {isSteam && steam?.libraryPrivate && <p>Steam game details must be public for library sync.</p>}

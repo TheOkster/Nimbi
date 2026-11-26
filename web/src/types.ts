@@ -50,6 +50,8 @@ export type Achievement = {
   unlockTime: number;
 };
 
+export type CopyFormat = "Digital" | "Physical";
+
 export type LibraryGame = {
   id: string;
   providerIds: ProviderGameId[];
@@ -61,7 +63,7 @@ export type LibraryGame = {
   nintendoContent?: { id: string; platform: string; dlc: boolean; upgrade: boolean }[];
   source: GameSource;
   storefrontId: string;
-  format: "Digital" | "Physical" | "Unknown";
+  format: CopyFormat | null;
   statusId: string;
   playtimeSeconds: number;
   playtimeTwoWeeksSeconds?: number | null;

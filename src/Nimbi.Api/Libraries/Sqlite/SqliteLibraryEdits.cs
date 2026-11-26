@@ -8,7 +8,7 @@ public sealed partial class SqliteGameRepository
     public Guid CreateManual(CreateManualGame request)
     {
         if (string.IsNullOrWhiteSpace(request.Title)) throw new ArgumentException("A title is required.");
-        ValidateFormat(request.Format);
+        if (request.Format is { } format) ValidateFormat(format);
         var id = Guid.NewGuid();
         return Write((connection, tx) =>
         {
@@ -38,7 +38,7 @@ public sealed partial class SqliteGameRepository
         return Write((connection, tx) =>
         {
             if (request.CopyId is not null && Execute(connection, tx, """
-                UPDATE copies SET platform_id=$platform, storefront_id=$storefront, format=$format
+                UPDATE copies SET platform_id=$platform, storefront_id=$storefront, format=$format, format_is_user_set=1
                 WHERE id=$copy AND game_id=$game;
                 """, ("$platform", RequireId(request.PlatformId)), ("$storefront", RequireId(request.StorefrontId)),
                 ("$format", request.Format?.ToString()), ("$copy", request.CopyId), ("$game", id)) == 0)

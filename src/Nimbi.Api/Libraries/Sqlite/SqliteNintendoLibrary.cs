@@ -38,8 +38,8 @@ public sealed partial class SqliteGameRepository
             }
             else if (original is not null)
             {
-                if (original is { Platform: "nintendo-switch", Format: CopyFormat.Physical } &&
-                    NintendoLibraryImport.SplitTitle(original.Title) is { Original: { } name, Edition: not null })
+                if (original.Platform == "nintendo-switch" &&
+                    NintendoCardMapper.SplitTitle(original.Title) is { Original: { } name, Edition: not null })
                     Execute(connection, transaction, "UPDATE games SET title = $title WHERE id = $id;",
                         ("$title", name), ("$id", original.GameId));
 
@@ -59,7 +59,13 @@ public sealed partial class SqliteGameRepository
             {
                 var created = ToGame("nintendo", edition);
                 // Both records refer to the same Nintendo application. The edition gets its own Nimbi ID.
-                var copy = created.Copies[0] with { ExternalId = null };
+                var hasPhysicalSwitchOriginal = original is { Platform: "nintendo-switch", Format: CopyFormat.Physical } ||
+                    (original is null && entitlement.PhysicalBase?.Copy is { PlatformId: "nintendo-switch", Format: CopyFormat.Physical });
+                var copy = created.Copies[0] with
+                {
+                    ExternalId = null,
+                    Format = hasPhysicalSwitchOriginal ? null : edition.Copy.Format
+                };
                 SqliteGameWriter.UpsertGame(connection, transaction, created with { Copies = [copy] });
                 LinkNintendoEdition(connection, transaction, id, copy.Id);
                 editionCopyId = copy.Id;
@@ -80,7 +86,7 @@ public sealed partial class SqliteGameRepository
     {
         var copy = FindNintendoOriginal(connection, tx, applicationId);
         if (copy is not { Platform: "nintendo-switch-2" } ||
-            NintendoLibraryImport.SplitTitle(copy.Title).Edition is null ||
+            NintendoCardMapper.SplitTitle(copy.Title).Edition is null ||
             FindNintendoEditionCopyId(connection, tx, applicationId) is not null)
             return;
 

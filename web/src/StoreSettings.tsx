@@ -4,11 +4,13 @@ import { useConnections } from "./context/ConnectionsContext";
 import { useLibrary } from "./context/LibraryContext";
 
 import { desktopSignIn, hasDesktopSignIn, openDesktopSignInPage } from "./lib/desktopSignIn";
+import { storeAccountActions } from "./lib/storeAccounts";
 
-export default function StoreSettings({ provider, label, signInUrl }: {
+export default function StoreSettings({ provider, label, signInUrl, librarySync }: {
   provider: AccountStore;
   label: string;
   signInUrl: string;
+  librarySync: boolean;
 }) {
   const { stores, reload: reloadConnections } = useConnections();
   const status = stores[provider];
@@ -64,8 +66,7 @@ export default function StoreSettings({ provider, label, signInUrl }: {
         target="_blank" rel="noreferrer" onClick={event => {
           if (openDesktopSignInPage("playstation-token")) event.preventDefault();
         }}>Get your NPSSO from Sony after signing in ↗</a>}
-      <label>{provider === "playstation" ? "Paste the NPSSO value or JSON from Sony"
-        : provider === "gog" ? "Paste the URL from your browser after signing in" : "Paste the authorization code from Epic"}
+      <label>{storeAccountActions(provider).codeLabel}
         <input type="password" required value={code} maxLength={4096} disabled={busy}
           onChange={event => setCode(event.target.value)} />
       </label>
@@ -94,7 +95,7 @@ export default function StoreSettings({ provider, label, signInUrl }: {
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">Working with {label}…</p>}
       {status?.connected && !reconnect && <footer>
-        <button className="glass-button" disabled={busy} onClick={() => void run("sync")}>Sync library</button>
+        {librarySync && <button className="glass-button" disabled={busy} onClick={() => void run("sync")}>Sync library</button>}
         <button className="glass-button" disabled={busy} onClick={() => setReconnect(true)}>Reconnect</button>
         <button className="glass-button" disabled={busy} onClick={() => void run("disconnect")}>Disconnect</button>
       </footer>}

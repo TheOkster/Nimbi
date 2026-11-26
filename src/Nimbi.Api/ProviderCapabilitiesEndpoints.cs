@@ -12,7 +12,7 @@ internal static class ProviderCapabilitiesEndpoints
         string Id, string Label, bool Installed = false,
         bool SignIn = false, bool LibrarySync = false, bool AchievementSync = false,
         string? SignInPath = null, bool MetadataEnrichment = false,
-        ArtworkCredentialStatus? Artwork = null);
+        ArtworkCredentialStatus? Artwork = null, string? AccountFlow = null);
 
     public static void MapProviderCapabilities(this WebApplication app, bool desktopClient)
     {
@@ -24,14 +24,14 @@ internal static class ProviderCapabilitiesEndpoints
             [
                 new("steam", "Steam", true, true, status.ImportConfigured, false, "/api/sources/steam/connect", MetadataEnrichment: true),
                 new("playstation", "PlayStation Network", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
-                    SignInPath: PlayStationSignIn.AccountPage),
+                    SignInPath: PlayStationSignIn.AccountPage, AccountFlow: "standard"),
                 new("xbox", "Xbox"),
                 new("epic", "Epic Games", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
-                    SignInPath: EpicSignIn.Url),
+                    SignInPath: EpicSignIn.Url, AccountFlow: "standard"),
                 new("gog", "GOG", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
-                    SignInPath: GogSignIn.Url),
+                    SignInPath: GogSignIn.Url, AccountFlow: "standard"),
                 new("nintendo", "Nintendo",
-                    Installed: desktopClient, SignIn: desktopClient, LibrarySync: desktopClient),
+                    Installed: desktopClient, SignIn: desktopClient, LibrarySync: desktopClient, AccountFlow: "nintendo"),
                 new("ubisoft", "Ubisoft Connect"),
                 new("ea", "EA app"),
                 new("igdb", "IGDB", Installed: true, MetadataEnrichment: igdb.Configured, Artwork: igdb),
