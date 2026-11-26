@@ -9,6 +9,8 @@ type GameCopy = {
   source: CatalogItem;
   storefront: CatalogItem;
   format: CopyFormat | null;
+  nintendoDlc?: boolean;
+  nintendoUpgrade?: boolean;
   achievementList: { id: string; name: string; description: string; unlocked: boolean; hidden: boolean; unlockedAt: string | null }[];
 };
 
@@ -46,7 +48,7 @@ export type SteamStatus = {
   libraryPrivate: boolean;
 };
 
-export type AccountStore = "epic" | "gog";
+export type AccountStore = "epic" | "gog" | "playstation";
 
 export type StoreStatus = {
   connected: boolean;
@@ -134,6 +136,9 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     providerIds: game.copies.flatMap(({ source, externalId }) =>
       externalId && source.id !== "manual" ? [{ providerId: source.id, externalId }] : []),
     name: game.title,
+    nintendoContent: game.copies.filter(copy => copy.nintendoDlc || copy.nintendoUpgrade).map(copy => ({
+      id: copy.id, platform: copy.platform.label, dlc: Boolean(copy.nintendoDlc), upgrade: Boolean(copy.nintendoUpgrade),
+    })),
     primaryCopyId: copy?.id,
     platform: copy?.platform.label ?? "Unknown",
     platformId: copy?.platform.id,
@@ -211,6 +216,8 @@ export const api = {
   syncSteam: () => request<{ added: number; updated: number; imported: number; libraryPrivate: boolean }>("/api/sources/steam/sync", "POST"),
   disconnectSteam: () => request<void>("/api/sources/steam", "DELETE"),
   loadStore: (provider: AccountStore) => request<StoreStatus>(`/api/sources/${provider}`),
+  loadGogActivityRevision: (signal: AbortSignal) =>
+    request<{ revision: number; syncing: boolean }>("/api/sources/gog/activity-revision", "GET", undefined, signal),
   connectStore: (provider: AccountStore, code: string) =>
     request<StoreImportResult>(`/api/sources/${provider}/connect`, "POST", { code }),
   syncStore: (provider: AccountStore) => request<StoreImportResult>(`/api/sources/${provider}/sync`, "POST"),

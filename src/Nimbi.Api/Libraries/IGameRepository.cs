@@ -10,6 +10,7 @@ public interface IGameRepository
     Task<IReadOnlyList<Game>> ListAsync(CancellationToken cancellationToken);
     Task<Game?> GetAsync(Guid id, CancellationToken cancellationToken);
     bool ApplyIgdbMetadata(Guid id, int igdbId, double? rating, GameMetadataPatch patch);
+    void RecordUnmatchedIgdbLookups(IReadOnlyList<Guid> ids, DateTimeOffset attemptedAt);
     bool ApplySteamMetadata(Guid id, uint appId, GameMetadataPatch patch, uint? storeAppId = null);
     bool ApplyStoreActivity(Guid copyId, StoreGameActivity activity);
     Guid CreateManual(CreateManualGame request);

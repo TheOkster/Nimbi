@@ -14,7 +14,29 @@
     <ProjectReference Include="..\Nimbi.Api\Nimbi.Api.csproj" />
     <PackageReference Include="Photino.NET" Version="4.0.16" />
     <Content Include="..\Nimbi.Api\Data\catalogs.defaults.json" Link="Data\catalogs.defaults.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="NintendoPortalImport.js" LogicalName="NintendoPortalImport.js" />
   </ItemGroup>
+
+  <Target Name="BuildEpicSignInWindow" Condition="$([MSBuild]::IsOSPlatform('OSX'))"
+          Inputs="$(MSBuildProjectDirectory)/EpicSignInWindow.m;$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)libNimbiEpicSignIn.dylib">
+    <PropertyGroup>
+      <_EpicSignInArch Condition="'$(RuntimeIdentifier)' == 'osx-arm64'">-arch arm64</_EpicSignInArch>
+      <_EpicSignInArch Condition="'$(RuntimeIdentifier)' == 'osx-x64'">-arch x86_64</_EpicSignInArch>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Exec Command="xcrun clang $(_EpicSignInArch) -mmacosx-version-min=12.0 -fobjc-arc -dynamiclib -framework Cocoa -framework WebKit &quot;$(MSBuildProjectDirectory)/EpicSignInWindow.m&quot; -o &quot;$(IntermediateOutputPath)libNimbiEpicSignIn.dylib&quot;" />
+  </Target>
+
+  <Target Name="CopyEpicSignInToBuild" AfterTargets="Build" DependsOnTargets="BuildEpicSignInWindow"
+          Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Copy SourceFiles="$(IntermediateOutputPath)libNimbiEpicSignIn.dylib" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyEpicSignInToPublish" AfterTargets="Publish" DependsOnTargets="BuildEpicSignInWindow"
+          Condition="$([MSBuild]::IsOSPlatform('OSX'))">
+    <Copy SourceFiles="$(IntermediateOutputPath)libNimbiEpicSignIn.dylib" DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
+  </Target>
 
   <Target Name="BuildNimbiWeb" BeforeTargets="Build" Condition="'$(NimbiSkipWebBuild)' != 'true'">
     <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../../web" Command="npm run build" />

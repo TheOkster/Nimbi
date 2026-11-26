@@ -212,7 +212,9 @@ public sealed class GameLibraryService(
                     item.PercentComplete,
                     item.UnlockedAt,
                     item.Hidden))
-                .ToList());
+                .ToList(),
+            copy.NintendoDlc,
+            copy.NintendoUpgrade);
     }
 
     private static AchievementProgress? AggregateAchievements(Game game)

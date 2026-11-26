@@ -58,6 +58,7 @@ export type LibraryGame = {
   platform: string;
   platformId?: string;
   otherCopies?: { platformId: string; platformLabel: string; sourceId: string; sourceLabel: string }[];
+  nintendoContent?: { id: string; platform: string; dlc: boolean; upgrade: boolean }[];
   source: GameSource;
   storefrontId: string;
   format: "Digital" | "Physical" | "Unknown";

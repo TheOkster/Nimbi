@@ -5,7 +5,7 @@ import LibraryActivityCenter from "./components/LibraryActivityCenter";
 import { useLibrary } from "./context/LibraryContext";
 import Icon from "./Icon";
 import { useErrors } from "./context/ErrorContext";
-import { formatPlaytime } from "./lib/formatPlaytime";
+import { formatGamePlaytime } from "./lib/formatPlaytime";
 import { useRoute } from "./routing/RouteContext";
 import { gameKey, libraryStatus, platformKey, UNKNOWN_STOREFRONT_ID, type LibraryGame } from "./types";
 
@@ -375,7 +375,7 @@ export default function LibraryPage() {
                   <><i /><span>{game.category}</span></>
                 )}
                 <i />
-                <span><Icon name="clock" />{formatPlaytime(game.playtimeSeconds)}</span>
+                <span><Icon name="clock" />{formatGamePlaytime(game)}</span>
               </div>
             </button>
             );

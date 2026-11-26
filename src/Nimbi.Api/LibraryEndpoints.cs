@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Nimbi.Api.Libraries;
 using Nimbi.Api.Models;
+using Nimbi.Api.Sources.Igdb;
 
 namespace Nimbi.Api;
 
@@ -9,9 +10,10 @@ internal static class LibraryEndpoints
     public static void MapLibraryEdits(this WebApplication app)
     {
         var games = app.MapGroup("/api/games");
-        games.MapPost("/", (CreateManualGame request, IGameRepository repository) => Write(() =>
+        games.MapPost("/", (CreateManualGame request, IGameRepository repository, IgdbAutoEnrichment automatic) => Write(() =>
         {
             var id = repository.CreateManual(request);
+            automatic.Request();
             return Results.Created($"/api/games/{id}", new { id });
         }));
         games.MapPut("/{id:guid}/details", (Guid id, EditGameDetails request, IGameRepository repository) =>

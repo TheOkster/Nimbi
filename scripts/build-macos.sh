@@ -52,7 +52,15 @@ cat > "$CONTENTS/Info.plist" <<'PLIST'
 PLIST
 
 chmod +x "$CONTENTS/MacOS/Nimbi"
+# Give the published .NET assemblies generic signatures for strict bundle verification.
 codesign --force --deep --sign - "$STAGED_APP"
+if [[ -n "${NIMBI_SIGNING_IDENTITY:-}" ]]; then
+  for native in "$CONTENTS/MacOS/"*.dylib "$CONTENTS/MacOS/Nimbi.Api" "$CONTENTS/MacOS/createdump"; do
+    [[ -f "$native" ]] || continue
+    codesign --force --sign "$NIMBI_SIGNING_IDENTITY" "$native"
+  done
+  codesign --force --sign "$NIMBI_SIGNING_IDENTITY" "$STAGED_APP"
+fi
 codesign --verify --deep --strict "$STAGED_APP"
 rm -rf -- "$APP"
 mv "$STAGED_APP" "$APP"

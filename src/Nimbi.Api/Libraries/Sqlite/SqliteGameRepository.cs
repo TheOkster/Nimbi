@@ -26,11 +26,20 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
     {
         using var connection = db.OpenConnection();
         using var tx = connection.BeginTransaction();
+        var result = MergeImported(connection, tx, sourceId, titles, cancellationToken);
+        tx.Commit();
+        return Task.FromResult(result);
+    }
+
+    private static LibraryImportResult MergeImported(SqliteConnection connection, SqliteTransaction tx,
+        string sourceId, IEnumerable<ImportedTitle> titles, CancellationToken cancellationToken)
+    {
         var added = 0;
         var updated = 0;
 
         foreach (var title in titles)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var existing = FindBySourceExternal(connection, tx, sourceId, title.Copy.ExternalId);
             if (existing is null)
             {
@@ -51,8 +60,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
             updated += 1;
         }
 
-        tx.Commit();
-        return Task.FromResult(new LibraryImportResult(added, updated, added + updated));
+        return new LibraryImportResult(added, updated, added + updated);
     }
 
     private static (Guid GameId, Guid CopyId)? FindBySourceExternal(
@@ -147,7 +155,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                 command.CommandText = """
                     SELECT id, game_id, source_id, external_id, platform_id, storefront_id, format,
                            playtime_seconds, last_played, added_at, completion_percent,
-                           achievements_unlocked, achievements_total
+                           achievements_unlocked, achievements_total, nintendo_dlc, nintendo_upgrade
                     FROM copies;
                     """;
             }
@@ -156,7 +164,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                 command.CommandText = """
                     SELECT id, game_id, source_id, external_id, platform_id, storefront_id, format,
                            playtime_seconds, last_played, added_at, completion_percent,
-                           achievements_unlocked, achievements_total
+                           achievements_unlocked, achievements_total, nintendo_dlc, nintendo_upgrade
                     FROM copies
                     WHERE game_id = $gameId;
                     """;
@@ -182,7 +190,9 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                     AddedAt = DateTimeOffset.Parse(reader.GetString(9)),
                     CompletionPercent = reader.IsDBNull(10) ? null : reader.GetInt32(10),
                     AchievementsUnlocked = reader.IsDBNull(11) ? null : reader.GetInt32(11),
-                    AchievementsTotal = reader.IsDBNull(12) ? null : reader.GetInt32(12)
+                    AchievementsTotal = reader.IsDBNull(12) ? null : reader.GetInt32(12),
+                    NintendoDlc = reader.GetBoolean(13),
+                    NintendoUpgrade = reader.GetBoolean(14)
                 });
             }
         }

@@ -1,0 +1,84 @@
+using System.Net.Http.Json;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using Nimbi.Api.Sources.Epic;
+using Nimbi.Api.Sources.Gog;
+using Nimbi.Api.Sources.PlayStation;
+using Photino.NET;
+
+namespace Nimbi.Desktop;
+
+internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provider provider = EpicDesktopSignIn.Provider.Epic)
+{
+    internal enum Provider { Epic, Gog, PlayStation }
+
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false })
+        { Timeout = TimeSpan.FromMinutes(5) };
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly NativeResult _callback = Complete;
+    private static TaskCompletionSource<string?>? _pending;
+
+    public async Task RunAsync(PhotinoWindow window)
+    {
+        var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _pending, pending, null) is not null) return;
+
+        SignInResult result;
+        var (id, name, address) = provider switch
+        {
+            Provider.Gog => ("gog", "GOG", GogSignIn.Url),
+            Provider.PlayStation => ("playstation", "PlayStation Network", PlayStationSignIn.AuthorizationUrl(Guid.NewGuid().ToString("N"))),
+            _ => ("epic", "Epic", EpicSignIn.Url)
+        };
+        try
+        {
+            Open(address, provider, _callback);
+            var code = await pending.Task;
+            if (code is null)
+            {
+                result = new(Cancelled: true);
+            }
+            else if (code.Length == 0)
+            {
+                result = new(Error: $"{name} did not return an authorization code. Try the alternate sign-in in Settings.");
+            }
+            else
+            {
+                using var response = await Http.PostAsJsonAsync(
+                    $"{localUrl}/api/sources/{id}/connect", new { code });
+                result = response.IsSuccessStatusCode
+                    ? new(Import: await response.Content.ReadFromJsonAsync<ImportResult>())
+                    : new(Error: (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Error
+                        ?? $"Nimbi could not connect your {name} account.");
+            }
+        }
+        catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+        {
+            result = new(Error: "The sign-in window could not open. Try signing in with a code.");
+        }
+        catch (Exception error) when (error is HttpRequestException or TaskCanceledException or JsonException or NotSupportedException)
+        {
+            result = new(Error: $"Nimbi could not finish connecting to {name}. Try again.");
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _pending, null, pending);
+        }
+
+        window.SendWebMessage(JsonSerializer.Serialize(result with { Type = $"{id}-sign-in" }, Json));
+    }
+
+    private static void Complete(IntPtr code) =>
+        Volatile.Read(ref _pending)?.TrySetResult(Marshal.PtrToStringUTF8(code));
+
+    private sealed record SignInResult(ImportResult? Import = null, string? Error = null,
+        bool Cancelled = false, string Type = "epic-sign-in");
+    private sealed record ImportResult(int Added, int Updated);
+    private sealed record ErrorResponse(string Error);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate void NativeResult(IntPtr code);
+
+    [DllImport("libNimbiEpicSignIn.dylib", EntryPoint = "NimbiOpenEpicSignIn", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Open([MarshalAs(UnmanagedType.LPUTF8Str)] string address, Provider provider, NativeResult callback);
+}

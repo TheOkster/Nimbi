@@ -7,6 +7,8 @@ using Nimbi.Api.Sources;
 using Nimbi.Api.Sources.Epic;
 using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.Igdb;
+using Nimbi.Api.Sources.Nintendo;
+using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Steam;
 
 namespace Nimbi.Api;
@@ -61,6 +63,13 @@ builder.Services.AddHttpClient("Igdb", client =>
 });
 builder.Services.AddSingleton<IgdbClient>();
 builder.Services.AddSingleton<IgdbEnricher>();
+builder.Services.AddSingleton<LibraryUpdates>();
+builder.Services.AddSingleton<IgdbAutoEnrichment>();
+builder.Services.AddHostedService(services => services.GetRequiredService<IgdbAutoEnrichment>());
+builder.Services.AddSingleton(services => new NintendoLibraryImport(
+    services.GetRequiredService<SqliteGameRepository>(),
+    services.GetRequiredService<IgdbAutoEnrichment>(),
+    services.GetRequiredService<LibraryUpdates>()));
 builder.Services.AddHttpClient("SteamGridDB", client =>
 {
     client.BaseAddress = new Uri("https://www.steamgriddb.com/api/v2/");
@@ -116,9 +125,15 @@ builder.Services.AddHttpClient<GogClient>(client => client.Timeout = TimeSpan.Fr
     // GOG's token endpoint requires credentials in the query string.
     .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHttpClient<PlayStationClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<SqliteStoreConnections>();
 builder.Services.AddSingleton<StoreConnectionService<EpicClient>>();
 builder.Services.AddSingleton<StoreConnectionService<GogClient>>();
+builder.Services.AddSingleton<StoreConnectionService<PlayStationClient>>();
+builder.Services.AddSingleton<GogActivityQueue>();
+builder.Services.AddHostedService<GogActivityWorker>();
 builder.Services.AddSingleton<SteamConnector>();
 builder.Services.AddSingleton<SteamConnectionService>();
 
@@ -127,6 +142,7 @@ var app = builder.Build();
 app.Services.GetRequiredService<NimbiDb>().EnsureInitialized();
 app.Services.GetRequiredService<SqliteGameRepository>()
     .ImportLegacyLibrary(app.Services.GetRequiredService<NimbiDataPaths>().DataDirectory);
+app.Services.GetRequiredService<IgdbAutoEnrichment>().Request();
 
 app.UseCors();
 
@@ -146,11 +162,19 @@ if (hostOptions is null && !app.Environment.IsDevelopment())
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapLibraryEdits();
-app.MapProviderCapabilities();
+app.MapProviderCapabilities(hostOptions?.StaticFilesPath is not null);
 app.MapIgdb();
 app.MapSteamMetadata();
 app.MapStoreAccount<EpicClient>("epic");
 app.MapStoreAccount<GogClient>("gog");
+app.MapStoreAccount<PlayStationClient>("playstation");
+app.MapGet("/api/sources/gog/activity-revision", (GogActivityQueue queue, LibraryUpdates updates, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return new { revision = updates.Revision, syncing = queue.IsSyncing };
+});
+if (hostOptions?.StaticFilesPath is not null)
+    app.Services.GetRequiredService<GogActivityQueue>().Request();
 app.MapArtwork();
 
 app.MapGet("/api/games", async (

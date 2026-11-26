@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, type MetadataProvider, type SteamMetadataFailure } from "./api/client";
 import { ArtworkCredentialForm, ArtworkPreferencesForm } from "./ArtworkSettings";
 import StoreSettings from "./StoreSettings";
+import NintendoSettings from "./NintendoSettings";
 import { useConnections } from "./context/ConnectionsContext";
 import { useErrors } from "./context/ErrorContext";
 import { useLibrary } from "./context/LibraryContext";
@@ -137,14 +138,14 @@ export default function SettingsPage() {
           {providers.map((provider) => {
             const isSteam = provider.id === "steam";
             const isIgdb = provider.id === "igdb";
-            const store = provider.id === "epic" || provider.id === "gog" ? provider.id : null;
+            const store = provider.id === "epic" || provider.id === "gog" || provider.id === "playstation" ? provider.id : null;
             const metadataProvider = isSteam ? "steam" : isIgdb ? "igdb" : null;
             const connected = isSteam && Boolean(steam?.connected);
             const connectedLabel = connected || (store && stores[store]?.connected);
             const capabilities = [
               provider.signIn && "Sign-in",
               provider.librarySync && "Library sync",
-              provider.achievementSync && "Achievement sync",
+              provider.achievementSync && (store === "playstation" ? "Trophy sync" : "Achievement sync"),
               provider.metadataEnrichment && "Game metadata",
               provider.artwork?.configured && "Artwork",
             ].filter(Boolean);
@@ -158,11 +159,12 @@ export default function SettingsPage() {
                 </header>
                 {capabilities.length > 0 && <p>{capabilities.join(" · ")}</p>}
                 {store && provider.signInPath && <StoreSettings provider={store} label={provider.label} signInUrl={provider.signInPath} />}
+                {provider.id === "nintendo" && <NintendoSettings available={provider.librarySync} />}
                 {connected && <p>{steam?.personaName ?? "Steam account"} · {steam?.importedGameCount ?? 0} imported games</p>}
                 {isSteam && provider.installed && !provider.librarySync && <p>Configure a Steam Web API key on the backend to enable library sync.</p>}
                 {isSteam && steam?.libraryPrivate && <p>Steam game details must be public for library sync.</p>}
                 {(provider.id === "igdb" || provider.id === "steamgriddb") && <ArtworkCredentialForm provider={provider.id} />}
-                {isIgdb && provider.metadataEnrichment && <p>Fill in missing artwork, descriptions, release dates, and more.</p>}
+                {isIgdb && provider.metadataEnrichment && <p>Nimbi automatically fills in missing metadata for games without a Steam copy.</p>}
                 {isSteam && <p>Download public store metadata for games with a Steam App ID. A Steam account is optional for metadata.</p>}
                 {progress?.provider === provider.id && (
                   <p role="status">Checked {progress.done} of {progress.total} games…</p>

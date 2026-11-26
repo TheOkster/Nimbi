@@ -15,18 +15,19 @@ const ConnectionsContext = createContext<Connections | null>(null);
 export function ConnectionsProvider({ children }: { children: ReactNode }) {
   const [providers, setProviders] = useState<ProviderCapability[]>([]);
   const [steam, setSteam] = useState<SteamStatus | null>(null);
-  const [stores, setStores] = useState<Connections["stores"]>({ epic: null, gog: null });
+  const [stores, setStores] = useState<Connections["stores"]>({ epic: null, gog: null, playstation: null });
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     try {
-      const [providers, steam, epic, gog] = await Promise.all([
+      const [providers, steam, epic, gog, playstation] = await Promise.all([
         api.loadProviders(), api.loadSteam(), api.loadStore("epic").catch(() => null), api.loadStore("gog").catch(() => null),
+        api.loadStore("playstation").catch(() => null),
       ]);
       setProviders(providers);
       setSteam(steam);
-      setStores({ epic, gog });
+      setStores({ epic, gog, playstation });
       setLoadError(null);
     } catch (error) {
       setLoadError(String(error));

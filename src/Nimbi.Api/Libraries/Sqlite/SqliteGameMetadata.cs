@@ -20,6 +20,17 @@ public sealed partial class SqliteGameRepository
         ApplyMetadata(id, patch, game => game.Metadata?.SteamAppId is null,
             metadata => metadata with { SteamAppId = appId, SteamMetadataAppId = storeAppId });
 
+    public void RecordUnmatchedIgdbLookups(IReadOnlyList<Guid> ids, DateTimeOffset attemptedAt) => Write((connection, tx) =>
+    {
+        foreach (var id in ids)
+            Execute(connection, tx, """
+                UPDATE games
+                SET metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.igdbAutoLookupAt', $attemptedAt)
+                WHERE id = $id AND COALESCE(json_extract(metadata_json, '$.igdbMetadataComplete'), 0) = 0;
+                """, ("$id", id), ("$attemptedAt", SqliteJson.FormatDateTime(attemptedAt)));
+        return true;
+    });
+
     private bool ApplyMetadata(Guid id, GameMetadataPatch patch, Func<Game, bool> canApply,
         Func<GameMetadata, GameMetadata> applyProviderDetails) => Write((connection, tx) =>
     {

@@ -5,7 +5,7 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
 {
-    public const int SchemaVersion = 10;
+    public const int SchemaVersion = 12;
 
     private readonly object _initGate = new();
     private volatile bool _initialized;
@@ -215,6 +215,28 @@ public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
                 """;
             command.ExecuteNonQuery();
             version = 10;
+        }
+
+        if (version == 10)
+        {
+            command.CommandText = """
+                ALTER TABLE copies ADD COLUMN nintendo_dlc INTEGER NOT NULL DEFAULT 0 CHECK (nintendo_dlc IN (0, 1));
+                ALTER TABLE copies ADD COLUMN nintendo_upgrade INTEGER NOT NULL DEFAULT 0 CHECK (nintendo_upgrade IN (0, 1));
+                """;
+            command.ExecuteNonQuery();
+            version = 11;
+        }
+
+        if (version == 11)
+        {
+            command.CommandText = """
+                CREATE TABLE nintendo_switch_2_editions (
+                    application_id TEXT PRIMARY KEY NOT NULL COLLATE NOCASE,
+                    copy_id TEXT NOT NULL UNIQUE COLLATE NOCASE REFERENCES copies(id) ON DELETE CASCADE
+                );
+                """;
+            command.ExecuteNonQuery();
+            version = 12;
         }
 
         command.CommandText = """

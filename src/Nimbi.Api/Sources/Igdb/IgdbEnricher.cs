@@ -10,7 +10,8 @@ internal sealed class IgdbEnricher(IgdbClient client, IGameRepository library)
 {
     public const int MaxBatchSize = 10;
 
-    public async Task<IgdbEnrichmentResult> EnrichAsync(IReadOnlyList<Guid> gameIds, CancellationToken cancellationToken)
+    public async Task<IgdbEnrichmentResult> EnrichAsync(IReadOnlyList<Guid> gameIds, CancellationToken cancellationToken,
+        DateTimeOffset? automaticRetryBefore = null)
     {
         var pending = new List<Game>();
         var skipped = 0;
@@ -18,7 +19,8 @@ internal sealed class IgdbEnricher(IgdbClient client, IGameRepository library)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var game = await library.GetAsync(id, cancellationToken);
-            if (game is null || game.Metadata?.IgdbMetadataComplete == true) skipped++;
+            if (game is null || game.Metadata?.IgdbMetadataComplete == true ||
+                (automaticRetryBefore is { } cutoff && !IgdbAutoEnrichment.ShouldEnrich(game, cutoff))) skipped++;
             else pending.Add(game);
         }
         if (pending.Count == 0) return new(0, skipped, []);
@@ -32,7 +34,10 @@ internal sealed class IgdbEnricher(IgdbClient client, IGameRepository library)
             if (library.ApplyIgdbMetadata(game.Id, match.Id, match.TotalRating, ToPatch(match))) enriched++;
             else skipped++;
         }
-        return new(enriched, skipped, pending.Except(matches.Select(pair => pair.Game)).Select(game => game.Title).ToArray());
+        var unmatched = pending.Except(matches.Select(pair => pair.Game)).ToArray();
+        if (automaticRetryBefore is not null && unmatched.Length > 0)
+            library.RecordUnmatchedIgdbLookups(unmatched.Select(game => game.Id).ToArray(), DateTimeOffset.UtcNow);
+        return new(enriched, skipped, unmatched.Select(game => game.Title).ToArray());
     }
 
     public async Task<IReadOnlyList<ArtworkCandidate>> FindArtworkAsync(Game game, string slot, CancellationToken cancellationToken)

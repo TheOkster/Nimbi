@@ -8,17 +8,17 @@ import SteamMetadata from "./SteamMetadata";
 import { useConnections } from "./context/ConnectionsContext";
 import { useErrors } from "./context/ErrorContext";
 import { useLibrary } from "./context/LibraryContext";
-import { formatPlaytime } from "./lib/formatPlaytime";
+import { formatGamePlaytime, formatPlaytime } from "./lib/formatPlaytime";
 import { useRoute } from "./routing/RouteContext";
 import { libraryStatus, platformKey, providerGameId, type LibraryGame } from "./types";
 
 function providerLabel(source: LibraryGame["source"]) {
   const labels: Record<string, string> = {
     steam: "Steam",
-    playstation: "PlayStation",
     xbox: "Xbox",
     epic: "Epic Games",
     gog: "GOG",
+    playstation: "PlayStation Network",
     ubisoft: "Ubisoft Connect",
     ea: "EA",
     manual: "local",
@@ -86,7 +86,7 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
   const hasMedia = screenshots.length > 0 || artworks.length > 0;
   const releaseDate = displayReleaseDate(game.releaseDate);
   const sourceConnection = game.source === "steam" ? steam : null;
-  const store = game.source === "epic" || game.source === "gog" ? game.source : null;
+  const store = game.source === "epic" || game.source === "gog" || game.source === "playstation" ? game.source : null;
   const storeConnection = store && stores[store]?.connected ? stores[store] : null;
   const storeCopyId = storeConnection ? game.primaryCopyId : undefined;
 
@@ -164,7 +164,7 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
             achievements={achievements}
             onBackToOverview={() => setDetailView("overview")}
             syncing={saving}
-            syncLabel={store === "gog" ? "Sync GOG activity" : "Sync Epic achievements"}
+            syncLabel={store === "playstation" ? "Sync PlayStation trophies" : store === "gog" ? "Sync GOG activity" : "Sync Epic achievements"}
             onSync={store && storeCopyId ? () => {
               void saveChanges(() => api.syncStoreActivity(store, game.id, storeCopyId), () => {});
             } : undefined}
@@ -208,14 +208,15 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                 </span>
               </header>
               <div className="metric-grid activity-metrics">
-                <Metric value={formatPlaytime(game.playtimeSeconds)} label="Playtime" />
+                <Metric value={formatGamePlaytime(game)} label="Playtime" />
                 <Metric
                   value={achievementMetric}
                   label="Achievements"
                   onClick={() => setDetailView("achievements")}
                 />
                 <Metric
-                  value={game.playtimeTwoWeeksSeconds ? formatPlaytime(game.playtimeTwoWeeksSeconds) : "No recent play"}
+                  value={game.playtimeTwoWeeksSeconds ? formatPlaytime(game.playtimeTwoWeeksSeconds) :
+                    game.source === "nintendo" ? "Unavailable" : "No recent play"}
                   label="Last two weeks"
                 />
                 <Metric value={status.label} label="Library status" />
@@ -362,14 +363,18 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                 <Info label="Format" value={game.format} />
                 <Info label="Status" value={status.label} />
                 <Info label="Storefront" value={storefrontLabel} />
+                {game.nintendoContent?.map(copy => (
+                  <Info key={copy.id} label={copy.platform}
+                    value={[copy.dlc && "DLC owned", copy.upgrade && "Upgrade owned"].filter(Boolean).join(" · ")} />
+                ))}
                 <Info label="Category" value={game.category} />
                 <Info label="Added to Nimbi" value={displayLibraryDate(game.addedAt)} />
-                <Info
+                {game.source !== "nintendo" && <Info
                   label="Connected account"
                   value={sourceConnection?.personaName || sourceConnection?.steamId64 ||
                     (storeConnection && (storeConnection.displayName || `${providerLabel(game.source)} account`)) ||
                     (game.source === "manual" ? "Local library" : "Not linked")}
-                />
+                />}
               </dl>
               <div className="tag-row">
                 {(game.tags.length ? game.tags : ["No tags"]).map((tag) => <span key={tag}>{tag}</span>)}

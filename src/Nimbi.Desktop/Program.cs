@@ -2,9 +2,12 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.Extensions.DependencyInjection;
 using Nimbi.Api;
 using Nimbi.Api.Sources.Epic;
 using Nimbi.Api.Sources.Gog;
+using Nimbi.Api.Sources.Nintendo;
+using Nimbi.Api.Sources.PlayStation;
 using Photino.NET;
 
 namespace Nimbi.Desktop;
@@ -39,12 +42,32 @@ internal static class Program
         await api.StartAsync();
         try
         {
+            var epicSignIn = new EpicDesktopSignIn(url);
+            var gogSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Gog);
+            var playStationSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.PlayStation);
+            var nintendoImport = new NintendoDesktopImport(api.Services.GetRequiredService<NintendoLibraryImport>());
             var window = new PhotinoWindow()
                 .SetTitle("Nimbi")
                 .SetUseOsDefaultSize(false)
                 .SetSize(new Size(1440, 960))
                 .Center()
-                .RegisterWebMessageReceivedHandler((_, message) => OpenProviderPage(message))
+                .RegisterWebMessageReceivedHandler(async (sender, message) =>
+                {
+                    if (message == "sign-in:epic-native" && sender is PhotinoWindow host)
+                        await epicSignIn.RunAsync(host);
+                    else if (message == "sign-in:gog-native" && sender is PhotinoWindow gogHost)
+                        await gogSignIn.RunAsync(gogHost);
+                    else if (message == "sign-in:playstation-native" && sender is PhotinoWindow playStationHost)
+                        await playStationSignIn.RunAsync(playStationHost);
+                    else if (message == "sign-in:nintendo-native" && sender is PhotinoWindow nintendoHost)
+                        await nintendoImport.RunAsync(nintendoHost, api.Lifetime.ApplicationStopping);
+                    else if (message == "nintendo-session:forget" && sender is PhotinoWindow sessionHost)
+                        await nintendoImport.ForgetSessionAsync(sessionHost, api.Lifetime.ApplicationStopping);
+                    else if (message.StartsWith("nintendo-import:", StringComparison.Ordinal))
+                        NintendoDesktopImport.UpdateWindow(message);
+                    else
+                        OpenProviderPage(message);
+                })
                 .Load($"{url}/?desktop=photino");
 
             window.WaitForClose();
@@ -65,6 +88,8 @@ internal static class Program
             "artwork-setup:steamgriddb" => "https://www.steamgriddb.com/profile/preferences/api",
             "sign-in:epic" => EpicSignIn.Url,
             "sign-in:gog" => GogSignIn.Url,
+            "sign-in:playstation" => PlayStationSignIn.AccountPage,
+            "sign-in:playstation-token" => PlayStationSignIn.NpssoPage,
             _ => null
         };
         if (url is null) return;

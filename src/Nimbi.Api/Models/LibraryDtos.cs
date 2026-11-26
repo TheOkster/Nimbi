@@ -30,7 +30,9 @@ public sealed record GameCopyDto(
     DateTimeOffset AddedAt,
     int? CompletionPercent,
     AchievementProgress? Achievements,
-    IReadOnlyList<Achievement> AchievementList);
+    IReadOnlyList<Achievement> AchievementList,
+    bool NintendoDlc,
+    bool NintendoUpgrade);
 
 public sealed record GameSummary(
     Guid Id,

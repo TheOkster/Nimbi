@@ -98,19 +98,45 @@ internal sealed class ProviderCredentials(
     };
 }
 
-internal sealed class NimbiKeychain(string libraryId)
+internal sealed class NimbiKeychain
 {
     private static readonly byte[] Service = "Nimbi Credentials"u8.ToArray();
-    private readonly byte[] _account = Encoding.UTF8.GetBytes(libraryId);
-    private readonly byte[] _legacyService = Encoding.UTF8.GetBytes("Nimbi Artwork " + libraryId);
+    private readonly byte[] _account;
+    private readonly byte[]? _previousAccount;
+    private readonly byte[] _legacyService;
     private const uint GenericPasswordClass = 0x67656e70; // 'genp'
     private const uint ServiceTag = 0x73766365; // 'svce'
     private const uint AccountTag = 0x61636374; // 'acct'
     private const uint LabelTag = 0x6c61626c; // 'labl'
     private const uint CommentTag = 0x69636d74; // 'icmt'
 
-    public Dictionary<string, ProviderCredential?> ReadCredentials() =>
-        ReadItem<Dictionary<string, ProviderCredential?>>(Service, _account) ?? new();
+    public NimbiKeychain(string libraryId)
+    {
+        var team = OperatingSystem.IsMacOS() ? GetSigningTeam() : null;
+        _account = Encoding.UTF8.GetBytes(team is null ? libraryId : $"{libraryId}:{team}");
+        _previousAccount = team is null ? null : Encoding.UTF8.GetBytes(libraryId);
+        _legacyService = Encoding.UTF8.GetBytes("Nimbi Artwork " + libraryId);
+    }
+
+    public Dictionary<string, ProviderCredential?> ReadCredentials()
+    {
+        var current = ReadItem<Dictionary<string, ProviderCredential?>>(Service, _account);
+        if (current is not null) return current;
+        if (_previousAccount is null) return new();
+        var previous = ReadItem<Dictionary<string, ProviderCredential?>>(Service, _previousAccount);
+        if (previous is null) return new();
+
+        // Creating a new item binds its partition to the running signed app, rather than retaining the old build hash.
+        WriteCredentials(previous);
+        var migrated = ReadItem<Dictionary<string, ProviderCredential?>>(Service, _account) ?? throw Unreadable();
+        var oldItem = FindItem(Service, _previousAccount);
+        if (oldItem != IntPtr.Zero)
+        {
+            try { Delete(oldItem); }
+            finally { Release(oldItem); }
+        }
+        return migrated;
+    }
 
     public ProviderCredential? ReadLegacy(string provider) =>
         ReadItem<ProviderCredential>(_legacyService, Encoding.UTF8.GetBytes(provider));
@@ -126,6 +152,8 @@ internal sealed class NimbiKeychain(string libraryId)
     public bool HasCredential(string provider)
     {
         var item = FindItem(Service, _account);
+        if (item == IntPtr.Zero && _previousAccount is not null)
+            item = FindItem(Service, _previousAccount);
         if (item != IntPtr.Zero)
         {
             try
@@ -162,7 +190,8 @@ internal sealed class NimbiKeychain(string libraryId)
         var item = FindItem(Service, _account);
         try
         {
-            if (credentials.Values.All(value => value is null))
+            // Keep an empty signed entry so a legacy item that could not be removed is never loaded again.
+            if (_previousAccount is null && credentials.Values.All(value => value is null))
             {
                 if (item != IntPtr.Zero) Check(Delete(item));
                 return;
@@ -216,6 +245,37 @@ internal sealed class NimbiKeychain(string libraryId)
         return item;
     }
 
+    private static string? GetSigningTeam()
+    {
+        if (CopySelf(0, out var code) != 0) return null;
+        try
+        {
+            if (CopyStaticCode(code, 0, out var staticCode) != 0) return null;
+            try
+            {
+                if (CopySigningInformation(staticCode, 1 << 1, out var info) != 0) return null;
+                try
+                {
+                    if (!NativeLibrary.TryLoad(Security, out var library)) return null;
+                    try
+                    {
+                        var key = Marshal.ReadIntPtr(NativeLibrary.GetExport(library, "kSecCodeInfoTeamIdentifier"));
+                        var value = DictionaryGetValue(info, key);
+                        var buffer = new byte[32];
+                        if (value == IntPtr.Zero || !StringGetCString(value, buffer, buffer.Length, 0x08000100))
+                            return null;
+                        var team = Encoding.UTF8.GetString(buffer, 0, Array.IndexOf(buffer, (byte)0));
+                        return team.Length == 10 && team.All(char.IsAsciiLetterOrDigit) ? team : null;
+                    }
+                    finally { NativeLibrary.Free(library); }
+                }
+                finally { Release(info); }
+            }
+            finally { Release(staticCode); }
+        }
+        finally { Release(code); }
+    }
+
     private static T? ReadItem<T>(byte[] service, byte[] account) where T : class
     {
         var status = Read(IntPtr.Zero, (uint)service.Length, service, (uint)account.Length, account,
@@ -246,6 +306,7 @@ internal sealed class NimbiKeychain(string libraryId)
 
     private const int NotFound = -25300;
     private const string Security = "/System/Library/Frameworks/Security.framework/Security";
+    private const string CoreFoundation = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KeychainAttribute
@@ -290,6 +351,22 @@ internal sealed class NimbiKeychain(string libraryId)
     [DllImport(Security, EntryPoint = "SecKeychainItemFreeContent")]
     private static extern int Free(IntPtr attributes, IntPtr data);
 
-    [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation", EntryPoint = "CFRelease")]
+    [DllImport(Security, EntryPoint = "SecCodeCopySelf")]
+    private static extern int CopySelf(uint flags, out IntPtr code);
+
+    [DllImport(Security, EntryPoint = "SecCodeCopyStaticCode")]
+    private static extern int CopyStaticCode(IntPtr code, uint flags, out IntPtr staticCode);
+
+    [DllImport(Security, EntryPoint = "SecCodeCopySigningInformation")]
+    private static extern int CopySigningInformation(IntPtr code, uint flags, out IntPtr info);
+
+    [DllImport(CoreFoundation, EntryPoint = "CFDictionaryGetValue")]
+    private static extern IntPtr DictionaryGetValue(IntPtr dictionary, IntPtr key);
+
+    [DllImport(CoreFoundation, EntryPoint = "CFStringGetCString")]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool StringGetCString(IntPtr value, byte[] buffer, nint capacity, uint encoding);
+
+    [DllImport(CoreFoundation, EntryPoint = "CFRelease")]
     private static extern void Release(IntPtr value);
 }

@@ -72,6 +72,7 @@ function GameDetailRoute({ id }: { id: string }) {
   const [failure, setFailure] = useState<{ message: string; missing: boolean } | null>(null);
   const revision = useRef(0);
   const { goToLibrary } = useRoute();
+  const { gogActivityRevision } = useLibrary();
   const refresh = useCallback(async () => {
     const request = ++revision.current;
     try {
@@ -90,7 +91,7 @@ function GameDetailRoute({ id }: { id: string }) {
   useEffect(() => {
     void refresh();
     return () => { revision.current++; };
-  }, [refresh]);
+  }, [refresh, gogActivityRevision]);
 
   return <div className="route-screen">
     {failure?.missing ? <MissingGame /> : failure ? (

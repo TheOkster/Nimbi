@@ -59,6 +59,8 @@ Build a self-contained `Nimbi.app` for the current Mac architecture:
 open artifacts/Nimbi.app
 ```
 
+To reuse the same Apple Development signing identity across local builds, pass its name or fingerprint as `NIMBI_SIGNING_IDENTITY`. Run `security find-identity -v -p codesigning` to list the identities available on your Mac.
+
 Desktop data is stored in `~/Library/Application Support/Nimbi`. When first launched from a repository checkout, the desktop host uses SQLite's backup API to copy an existing development library if the desktop database does not exist. Set `NIMBI_DATA_DIR` to use a different data directory. Building the app only creates the bundle.
 
 To run the API on a different port, point Vite at it with `NIMBI_API_URL`, for example:
@@ -77,13 +79,13 @@ Settings reads provider capabilities from the API. Steam supports sign-in and li
 
 Nimbi calls both providers from its local C# API. On macOS, each library stores its IGDB and SteamGridDB keys together in one **Nimbi Credentials** item in the login Keychain. Older artwork credentials move to that item when you use them and may prompt for permission during the move. On other platforms, credentials entered in Settings last until the API exits. Uploaded images are stored with the library in SQLite. Provider artwork loads from the provider's image CDN.
 
-Use **Settings → IGDB → Download metadata** to fill in missing descriptions, release dates, and default images. Nimbi checks Steam IDs first, then uses title and platform to match other games. It skips ambiguous matches.
+Once IGDB is configured, Nimbi automatically looks up games without a Steam copy on startup and after they are added or imported. It fills in missing descriptions, release dates, and default images. Use **Settings → IGDB → Download metadata** to check any game in the library immediately, including Steam titles. Nimbi checks Steam IDs when available and uses title and platform to match other games. It skips ambiguous matches.
 
 Backend configuration remains available for development via `Igdb__ClientId`, `Igdb__ClientSecret`, and `SteamGridDb__ApiKey` or the equivalent .NET user secrets. Credentials entered in Settings take precedence.
 
 ## Epic Games
 
-In **Settings → Epic Games**, open Epic's sign-in page, sign in, and paste the authorization code into Nimbi. **Connect and sync** imports games, artwork, and available playtime. Use **Sync library** to refresh the owned library. For an Epic game, open **Achievements → Sync Epic achievements** to retrieve available definitions and progress.
+In **Settings → Epic Games**, select **Sign in to Epic Games**. On macOS, Nimbi opens Epic's sign-in window and imports games, artwork, and available playtime after sign-in. **Sign in with a code** opens the browser-based fallback. Use **Sync library** to refresh the owned library. For an Epic game, open **Achievements → Sync Epic achievements** to retrieve available definitions and progress.
 
 The Epic connector uses the launcher's sign-in and library services. Nimbi saves the reusable session in macOS Keychain. On other platforms, the session lasts until the local backend exits. Disconnecting removes the local session and preserves imported games.
 
@@ -92,6 +94,12 @@ The Epic connector uses the launcher's sign-in and library services. Nimbi saves
 In **Settings → GOG**, open GOG's sign-in page. After signing in, copy the completion URL from the browser's address bar and paste it into Nimbi. **Connect and sync** imports owned games and available artwork. On a GOG game, **Achievements → Sync GOG activity** retrieves available achievements and playtime for that copy.
 
 Nimbi stores the reusable GOG session in macOS Keychain and leaves imported games in your library if you disconnect. On other platforms, the session lasts until the local backend exits.
+
+## PlayStation Network
+
+In **Settings → PlayStation Network**, select **Sign in to PlayStation Network**. Nimbi imports PS4 and PS5 digital library entitlements and played games, with playtime when Sony provides it. Use **Sync library** to refresh both lists. Open a PlayStation game and select **Achievements → Sync PlayStation trophies** to load its trophy list and earned progress.
+
+On macOS, Nimbi saves the refresh token in Keychain. **Sign in with NPSSO** lets you use the value from Sony’s signed-in browser page if the sign-in window is unavailable. Disconnecting clears the local session and keeps imported games.
 
 ## Steam
 

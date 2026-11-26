@@ -15,7 +15,8 @@ internal static class ArtworkEndpoints
     public static void MapArtwork(this WebApplication app)
     {
         var settings = app.MapGroup("/api/artwork").AddEndpointFilter(OnlyLocal);
-        settings.MapPut("/credentials/{provider}", (string provider, CredentialRequest input, ProviderCredentials credentials) =>
+        settings.MapPut("/credentials/{provider}", (string provider, CredentialRequest input, ProviderCredentials credentials,
+            IgdbAutoEnrichment automatic) =>
         {
             if (!ProviderCredentials.SupportsArtwork(provider)) return Results.NotFound();
             var id = input.ClientId?.Trim();
@@ -24,6 +25,7 @@ internal static class ArtworkEndpoints
                 return Results.BadRequest(new { error = provider == "igdb"
                     ? "Enter a valid Twitch client ID and client secret." : "Enter a valid SteamGridDB API key." });
             credentials.Set(provider, new(provider == "igdb" ? id : null, secret!));
+            if (provider == "igdb") automatic.Request();
             return Results.NoContent();
         });
         settings.MapDelete("/credentials/{provider}", (string provider, ProviderCredentials credentials) =>

@@ -107,16 +107,21 @@ internal sealed class GogClient(HttpClient http) : IStoreAccountClient
             throw new StoreAccountException("This copy has no valid GOG product ID.", 400);
         var user = Uri.EscapeDataString(account);
         var productId = product.ToString(CultureInfo.InvariantCulture);
-        var achievements = await ReadAchievementsAsync(access, productId, user, ct);
+        IReadOnlyList<Achievement>? achievements = null;
+        StoreAccountException? achievementError = null;
+        StoreAccountException? playtimeError = null;
+        try { achievements = await ReadAchievementsAsync(access, productId, user, ct); }
+        catch (StoreAccountException error) { achievementError = error; }
         long? seconds = null;
         try
         {
             var playtime = await GetAsync<Sessions>($"{Gameplay}games/{productId}/users/{user}/sessions", access, ct);
             if (playtime.TimeSum is >= 0 and <= long.MaxValue / 60) seconds = playtime.TimeSum * 60;
         }
-        catch (StoreAccountException error) when (error.Status == 404 || (achievements is not null && error.Status != 401)) { }
+        catch (StoreAccountException error) { if (error.Status != 404) playtimeError = error; }
         if (achievements is null && seconds is null)
-            throw new StoreAccountException("GOG has no achievement or playtime data for this game.", 404);
+            throw achievementError ?? playtimeError
+                ?? new StoreAccountException("GOG has no achievement or playtime data for this game.", 404);
         return new(achievements, seconds);
     }
 

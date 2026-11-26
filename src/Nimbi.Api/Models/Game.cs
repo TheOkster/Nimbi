@@ -23,7 +23,8 @@ public sealed record GameMetadata(
     IReadOnlyList<string>? Screenshots,
     long? PlaytimeTwoWeeksSeconds,
     uint? SteamAppId = null,
-    uint? SteamMetadataAppId = null);
+    uint? SteamMetadataAppId = null,
+    DateTimeOffset? IgdbAutoLookupAt = null);
 
 public sealed record GameMetadataPatch(string? Description, DateOnly? ReleaseDate,
     Artwork Artwork, IReadOnlyList<string> Artworks, IReadOnlyList<string> Screenshots,
@@ -62,6 +63,8 @@ public sealed record GameCopy
     public int? CompletionPercent { get; init; }
     public int? AchievementsUnlocked { get; init; }
     public int? AchievementsTotal { get; init; }
+    public bool NintendoDlc { get; init; }
+    public bool NintendoUpgrade { get; init; }
 }
 
 public sealed record Game

@@ -1,6 +1,7 @@
 using Nimbi.Api.Sources;
 using Nimbi.Api.Sources.Epic;
 using Nimbi.Api.Sources.Gog;
+using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Steam;
 
 namespace Nimbi.Api;
@@ -13,7 +14,7 @@ internal static class ProviderCapabilitiesEndpoints
         string? SignInPath = null, bool MetadataEnrichment = false,
         ArtworkCredentialStatus? Artwork = null);
 
-    public static void MapProviderCapabilities(this WebApplication app)
+    public static void MapProviderCapabilities(this WebApplication app, bool desktopClient)
     {
         app.MapGet("/api/providers", async (SteamConnectionService steam, ProviderCredentials artwork, CancellationToken cancellationToken) =>
         {
@@ -22,13 +23,15 @@ internal static class ProviderCapabilitiesEndpoints
             ProviderCapability[] providers =
             [
                 new("steam", "Steam", true, true, status.ImportConfigured, false, "/api/sources/steam/connect", MetadataEnrichment: true),
-                new("playstation", "PlayStation Network"),
+                new("playstation", "PlayStation Network", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
+                    SignInPath: PlayStationSignIn.AccountPage),
                 new("xbox", "Xbox"),
                 new("epic", "Epic Games", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
                     SignInPath: EpicSignIn.Url),
                 new("gog", "GOG", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
                     SignInPath: GogSignIn.Url),
-                new("nintendo", "Nintendo"),
+                new("nintendo", "Nintendo",
+                    Installed: desktopClient, SignIn: desktopClient, LibrarySync: desktopClient),
                 new("ubisoft", "Ubisoft Connect"),
                 new("ea", "EA app"),
                 new("igdb", "IGDB", Installed: true, MetadataEnrichment: igdb.Configured, Artwork: igdb),
