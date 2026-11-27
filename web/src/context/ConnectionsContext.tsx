@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, type AccountStore, type StoreStatus, type ProviderCapability, type SteamStatus } from "../api/client";
 import { getStoreAccount } from "../lib/storeAccounts";
+import { useLibrary } from "./LibraryContext";
 
 type Connections = {
   providers: ProviderCapability[];
@@ -14,6 +15,7 @@ type Connections = {
 const ConnectionsContext = createContext<Connections | null>(null);
 
 export function ConnectionsProvider({ children }: { children: ReactNode }) {
+  const { libraryRevision } = useLibrary();
   const [providers, setProviders] = useState<ProviderCapability[]>([]);
   const [steam, setSteam] = useState<SteamStatus | null>(null);
   const [stores, setStores] = useState<Connections["stores"]>({});
@@ -41,6 +43,9 @@ export function ConnectionsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    if (libraryRevision > 0) void reload();
+  }, [libraryRevision, reload]);
   return <ConnectionsContext.Provider value={{ providers, steam, stores, ready, loadError, reload }}>
     {children}
   </ConnectionsContext.Provider>;

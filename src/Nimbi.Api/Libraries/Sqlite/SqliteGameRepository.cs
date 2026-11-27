@@ -155,7 +155,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                 command.CommandText = """
                     SELECT id, game_id, source_id, external_id, platform_id, storefront_id, format,
                            playtime_seconds, last_played, added_at, completion_percent,
-                           achievements_unlocked, achievements_total, nintendo_dlc, nintendo_upgrade
+                           achievements_unlocked, achievements_total, provider_data_json
                     FROM copies;
                     """;
             }
@@ -164,7 +164,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                 command.CommandText = """
                     SELECT id, game_id, source_id, external_id, platform_id, storefront_id, format,
                            playtime_seconds, last_played, added_at, completion_percent,
-                           achievements_unlocked, achievements_total, nintendo_dlc, nintendo_upgrade
+                           achievements_unlocked, achievements_total, provider_data_json
                     FROM copies
                     WHERE game_id = $gameId;
                     """;
@@ -191,8 +191,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                     CompletionPercent = reader.IsDBNull(10) ? null : reader.GetInt32(10),
                     AchievementsUnlocked = reader.IsDBNull(11) ? null : reader.GetInt32(11),
                     AchievementsTotal = reader.IsDBNull(12) ? null : reader.GetInt32(12),
-                    NintendoDlc = reader.GetBoolean(13),
-                    NintendoUpgrade = reader.GetBoolean(14)
+                    ProviderData = SqliteJson.ParseProviderData(reader.IsDBNull(13) ? null : reader.GetString(13))
                 });
             }
         }
@@ -289,7 +288,8 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                     AddedAt = title.Copy.AddedAt,
                     CompletionPercent = title.Copy.CompletionPercent,
                     AchievementsUnlocked = title.Copy.AchievementsUnlocked,
-                    AchievementsTotal = title.Copy.AchievementsTotal
+                    AchievementsTotal = title.Copy.AchievementsTotal,
+                    ProviderData = title.Copy.ProviderData ?? new Dictionary<string, System.Text.Json.JsonElement>(StringComparer.Ordinal)
                 }
             ]
         };

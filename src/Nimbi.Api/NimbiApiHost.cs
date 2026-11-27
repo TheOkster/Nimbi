@@ -5,11 +5,14 @@ using Nimbi.Api.Libraries.Sqlite;
 using Nimbi.Api.Models;
 using Nimbi.Api.Sources;
 using Nimbi.Api.Sources.Epic;
+using Nimbi.Api.Sources.Ea;
+using Nimbi.Api.Sources.Ubisoft;
 using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.Igdb;
 using Nimbi.Api.Sources.Nintendo;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Steam;
+using Nimbi.Api.Sources.Humble;
 
 namespace Nimbi.Api;
 
@@ -78,6 +81,11 @@ builder.Services.AddHttpClient("SteamGridDB", client =>
 builder.Services.AddSingleton<SteamGridDbClient>();
 builder.Services.AddSingleton<ProviderCredentials>();
 builder.Services.AddSingleton<SqliteArtworkStore>();
+builder.Services.AddSingleton(services => new HumbleLibraryImport(
+    services.GetRequiredService<SqliteGameRepository>(),
+    services.GetRequiredService<SqliteStoreConnections>(),
+    services.GetRequiredService<IgdbAutoEnrichment>(),
+    services.GetRequiredService<LibraryUpdates>()));
 
 builder.Services.AddCors(options =>
 {
@@ -94,6 +102,7 @@ builder.Services.AddCors(options =>
 
 builder.Services.AddSingleton<NimbiDb>();
 builder.Services.AddSingleton<NimbiDataPaths>();
+builder.Services.AddSingleton<IntegrationDiagnostics>();
 builder.Services.AddSingleton<ICatalogStore, SqliteCatalogStore>();
 builder.Services.AddSingleton<ILibraryCatalog, LibraryCatalog>();
 builder.Services.AddSingleton<SqliteGameRepository>();
@@ -121,6 +130,12 @@ builder.Services.AddHttpClient("SteamStore", client =>
 builder.Services.AddSingleton<SteamStoreMetadata>();
 builder.Services.AddHttpClient<EpicClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<EaClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHttpClient<UbisoftClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddHttpClient<GogClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
     // GOG's token endpoint requires credentials in the query string.
     .RemoveAllLoggers()
@@ -130,6 +145,8 @@ builder.Services.AddHttpClient<PlayStationClient>(client => client.Timeout = Tim
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<SqliteStoreConnections>();
 builder.Services.AddSingleton<StoreConnectionService<EpicClient>>();
+builder.Services.AddSingleton<StoreConnectionService<EaClient>>();
+builder.Services.AddSingleton<StoreConnectionService<UbisoftClient>>();
 builder.Services.AddSingleton<StoreConnectionService<GogClient>>();
 builder.Services.AddSingleton<StoreConnectionService<PlayStationClient>>();
 builder.Services.AddSingleton<GogActivityQueue>();
@@ -164,16 +181,19 @@ if (hostOptions is null && !app.Environment.IsDevelopment())
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapLibraryEdits();
+app.MapHumbleAccount();
 app.MapProviderCapabilities(hostOptions?.StaticFilesPath is not null);
 app.MapIgdb();
 app.MapSteamMetadata();
 app.MapStoreAccount<EpicClient>("epic");
+app.MapStoreAccount<EaClient>("ea");
+app.MapStoreAccount<UbisoftClient>("ubisoft");
 app.MapStoreAccount<GogClient>("gog");
 app.MapStoreAccount<PlayStationClient>("playstation");
 app.MapGet("/api/library/revision", (GogActivityQueue queue, LibraryUpdates updates, HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
-    return new { revision = updates.Revision, gogActivitySyncing = queue.IsSyncing };
+    return new { revision = updates.Revision, gogActivitySyncing = queue.IsSyncing, providerSyncs = updates.ProviderSyncs };
 });
 // Retain the previous status route for clients built before the library revision endpoint.
 app.MapGet("/api/sources/gog/activity-revision", (GogActivityQueue queue, LibraryUpdates updates, HttpContext context) =>

@@ -9,6 +9,7 @@ type LibraryContextValue = {
   loadError: string | null;
   libraryRevision: number;
   gogActivitySyncing: boolean;
+  providerSyncs: Record<string, { state: string; changedAt: string; message: string | null }>;
   reload: () => Promise<void>;
 };
 
@@ -21,6 +22,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [libraryRevision, setLibraryRevision] = useState(0);
   const [gogActivitySyncing, setGogActivitySyncing] = useState(false);
+  const [providerSyncs, setProviderSyncs] = useState<LibraryContextValue["providerSyncs"]>({});
   const revision = useRef(0);
 
   const reload = useCallback(async () => {
@@ -49,9 +51,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     let lastRevision = 0;
     async function poll() {
       try {
-        const { revision: currentRevision, gogActivitySyncing } = await api.loadLibraryRevision(controller.signal);
+        const { revision: currentRevision, gogActivitySyncing, providerSyncs } = await api.loadLibraryRevision(controller.signal);
         if (controller.signal.aborted) return;
         setGogActivitySyncing(gogActivitySyncing);
+        setProviderSyncs(providerSyncs);
         if (currentRevision !== lastRevision) {
           lastRevision = currentRevision;
           setLibraryRevision(currentRevision);
@@ -66,7 +69,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     return () => { controller.abort(); clearTimeout(timer); };
   }, [reload]);
 
-  return <LibraryContext.Provider value={{ games, catalog, ready, loadError, reload, libraryRevision, gogActivitySyncing }}>
+  return <LibraryContext.Provider value={{ games, catalog, ready, loadError, reload, libraryRevision, gogActivitySyncing, providerSyncs }}>
     {children}
   </LibraryContext.Provider>;
 }

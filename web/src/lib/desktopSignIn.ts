@@ -27,6 +27,10 @@ export function hasDesktopSignIn() {
   return Boolean(native?.sendMessage && native?.receiveMessage);
 }
 
+export function openIntegrationLogs() {
+  bridge()?.sendMessage?.("integration-logs:open");
+}
+
 export function controlNintendoImport(action: "show" | "reload" | "cancel") {
   bridge()?.sendMessage?.(`nintendo-import:${action}`);
 }
@@ -46,6 +50,10 @@ export function desktopSignIn(provider: Provider): Promise<Result<NintendoImport
 
 export function forgetNintendoSignIn(): Promise<{ error?: string }> {
   return requestDesktopResult("nintendo-session:forget", "nintendo-session-forgotten");
+}
+
+export function forgetHumbleSignIn(): Promise<{ error?: string }> {
+  return requestDesktopResult("humble-session:forget", "humble-session-forgotten");
 }
 
 function requestDesktopResult(request: string, type: string): Promise<Result<NintendoImportResult>> {

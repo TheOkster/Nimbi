@@ -12,7 +12,7 @@ internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCr
     private readonly SemaphoreSlim _gate = new(1);
     private long _sessionVersion;
 
-    public StoreConnectionStatus Status() => credentials.Status(client.Provider).Saved
+    public StoreConnectionStatus Status() => credentials.Status(client.Provider).Saved || client is ITemporaryStoreSession { HasTemporarySession: true }
         ? connections.Read(client.Provider) : new(false, null, null, null);
 
     public async Task<LibraryImportResult> ConnectAsync(string input, CancellationToken ct)
@@ -23,10 +23,11 @@ internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCr
         {
             var token = await client.ExchangeAsync(code, ct);
             var accountId = token.AccountId;
-            if (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(token.RefreshToken))
+            if (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(token.AccessToken) ||
+                (string.IsNullOrWhiteSpace(token.RefreshToken) && client is not ITemporaryStoreSession { HasTemporarySession: true }))
                 throw new StoreAccountException($"{client.DisplayName} did not return a reusable session.", 502);
 
-            credentials.Set(client.Provider, new(accountId, token.RefreshToken));
+            credentials.Set(client.Provider, token.RefreshToken is { Length: > 0 } ? new(accountId, token.RefreshToken) : null);
             _sessionVersion++;
             connections.Save(client.Provider, new(true, token.DisplayName, null, null));
             return await ImportAsync(token.AccessToken!, accountId, ct);
@@ -51,6 +52,7 @@ internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCr
         try
         {
             credentials.Set(client.Provider, null);
+            if (client is ITemporaryStoreSession temporary) temporary.ClearTemporarySession();
             _sessionVersion++;
             connections.Save(client.Provider, new(false, null, null, null));
         }
@@ -87,7 +89,26 @@ internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCr
         finally { _gate.Release(); }
 
         var games = await library.ListAsync(ct);
-        foreach (var copy in games.SelectMany(game => game.Copies).Where(copy => copy.SourceId == client.Provider))
+        var copies = games.SelectMany(game => game.Copies)
+            .Where(copy => copy.SourceId == client.Provider && !string.IsNullOrWhiteSpace(copy.ExternalId)).ToArray();
+        if (client is IBatchStoreActivityClient batch)
+        {
+            IReadOnlyDictionary<string, StoreGameActivity> activities;
+            try { activities = await batch.GetLibraryActivityAsync(access, account, copies.Select(copy => copy.ExternalId!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), ct); }
+            catch (StoreAccountException error) { onFailure(error.Status); return; }
+            foreach (var copy in copies)
+            {
+                await _gate.WaitAsync(ct);
+                try
+                {
+                    if (sessionVersion != _sessionVersion) return;
+                    if (activities.TryGetValue(copy.ExternalId!, out var activity) && library.ApplyStoreActivity(copy.Id, activity)) onUpdated();
+                }
+                finally { _gate.Release(); }
+            }
+            return;
+        }
+        foreach (var copy in copies)
         {
             if (copy.ExternalId is not { Length: > 0 } id) continue;
             await _gate.WaitAsync(ct);
@@ -106,6 +127,9 @@ internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCr
     private async Task<(string Access, string Account)> RefreshAsync(CancellationToken ct)
     {
         var session = credentials.Get(client.Provider);
+        if (session is null && client is ITemporaryStoreSession { TemporarySession: { } temporary } &&
+            temporary.AccessToken is { Length: > 0 } access && temporary.AccountId is { Length: > 0 } temporaryAccount)
+            return (access, temporaryAccount);
         if (session?.ClientId is not { Length: > 0 } account)
             throw new StoreAccountException($"Connect {client.DisplayName} in Settings to sync.", 400);
         var token = await client.RefreshAsync(session.Secret, ct);

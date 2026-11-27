@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Nimbi.Api.Models;
 
 namespace Nimbi.Api.Sources;
@@ -34,4 +35,5 @@ public sealed record ImportedCopy(
     int? CompletionPercent,
     int? AchievementsUnlocked,
     int? AchievementsTotal,
-    bool HasPlaytime = true);
+    bool HasPlaytime = true,
+    IReadOnlyDictionary<string, JsonElement>? ProviderData = null);

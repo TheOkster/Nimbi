@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Nimbi.Api.Models;
 
 public sealed record LibraryQuery(
@@ -22,7 +24,7 @@ public sealed record GameCopyDto(
     Guid Id,
     CatalogItem Source,
     string? ExternalId,
-    CatalogItem Platform,
+    PlatformCatalogItem Platform,
     CatalogItem Storefront,
     CopyFormat? Format,
     long PlaytimeSeconds,
@@ -31,8 +33,7 @@ public sealed record GameCopyDto(
     int? CompletionPercent,
     AchievementProgress? Achievements,
     IReadOnlyList<Achievement> AchievementList,
-    bool NintendoDlc,
-    bool NintendoUpgrade);
+    IReadOnlyDictionary<string, JsonElement> ProviderData);
 
 public sealed record GameSummary(
     Guid Id,

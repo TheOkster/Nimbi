@@ -59,10 +59,10 @@ internal static class SqliteGameWriter
             INSERT INTO copies(
               id, game_id, source_id, external_id, platform_id, storefront_id, format,
               playtime_seconds, last_played, added_at, completion_percent,
-              achievements_unlocked, achievements_total)
+              achievements_unlocked, achievements_total, provider_data_json)
             VALUES (
               $id, $gameId, $sourceId, $externalId, $platformId, $storefrontId, $format,
-              $playtime, $lastPlayed, $addedAt, $completion, $unlocked, $total)
+              $playtime, $lastPlayed, $addedAt, $completion, $unlocked, $total, $providerData)
             ON CONFLICT(id) DO UPDATE SET
               game_id = excluded.game_id,
               source_id = excluded.source_id,
@@ -75,7 +75,8 @@ internal static class SqliteGameWriter
               added_at = excluded.added_at,
               completion_percent = excluded.completion_percent,
               achievements_unlocked = excluded.achievements_unlocked,
-              achievements_total = excluded.achievements_total;
+              achievements_total = excluded.achievements_total,
+              provider_data_json = excluded.provider_data_json;
             """;
         command.Parameters.AddWithValue("$id", copy.Id.ToString());
         command.Parameters.AddWithValue("$gameId", gameId.ToString());
@@ -90,6 +91,7 @@ internal static class SqliteGameWriter
         command.Parameters.AddWithValue("$completion", (object?)copy.CompletionPercent ?? DBNull.Value);
         command.Parameters.AddWithValue("$unlocked", (object?)copy.AchievementsUnlocked ?? DBNull.Value);
         command.Parameters.AddWithValue("$total", (object?)copy.AchievementsTotal ?? DBNull.Value);
+        command.Parameters.AddWithValue("$providerData", SqliteJson.SerializeProviderData(copy.ProviderData));
         command.ExecuteNonQuery();
     }
 
@@ -112,7 +114,8 @@ internal static class SqliteGameWriter
                   format = CASE WHEN format_is_user_set = 1 THEN format ELSE COALESCE(format, $format) END,
                   completion_percent = COALESCE($completion, completion_percent),
                   achievements_unlocked = COALESCE($unlocked, achievements_unlocked),
-                  achievements_total = COALESCE($total, achievements_total)
+                  achievements_total = COALESCE($total, achievements_total),
+                  provider_data_json = json_patch(provider_data_json, $providerData)
                 WHERE id = $id;
                 """;
             command.Parameters.AddWithValue("$id", copyId.ToString());
@@ -122,6 +125,7 @@ internal static class SqliteGameWriter
             command.Parameters.AddWithValue("$completion", (object?)imported.CompletionPercent ?? DBNull.Value);
             command.Parameters.AddWithValue("$unlocked", (object?)imported.AchievementsUnlocked ?? DBNull.Value);
             command.Parameters.AddWithValue("$total", (object?)imported.AchievementsTotal ?? DBNull.Value);
+            command.Parameters.AddWithValue("$providerData", SqliteJson.SerializeProviderData(imported.ProviderData));
             command.ExecuteNonQuery();
         }
 

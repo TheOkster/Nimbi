@@ -5,6 +5,9 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 internal static class SqliteJson
 {
+    private static readonly IReadOnlyDictionary<string, JsonElement> EmptyProviderData =
+        new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+
     public static readonly JsonSerializerOptions Options = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -23,4 +26,12 @@ internal static class SqliteJson
 
     public static DateOnly? ParseDate(string? value)
         => string.IsNullOrWhiteSpace(value) ? null : DateOnly.Parse(value);
+
+    public static IReadOnlyDictionary<string, JsonElement> ParseProviderData(string? value)
+        => string.IsNullOrWhiteSpace(value)
+            ? EmptyProviderData
+            : JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(value, Options) ?? EmptyProviderData;
+
+    public static string SerializeProviderData(IReadOnlyDictionary<string, JsonElement>? value)
+        => JsonSerializer.Serialize(value ?? EmptyProviderData, Options);
 }

@@ -54,7 +54,7 @@ export default function NintendoSettings({ available }: { available: boolean }) 
   return (
     <>
       <p>Import owned digital Switch and Switch 2 games from your Nintendo Account. Playtime is unavailable.</p>
-      <p>Nintendo sign-in is saved on this Mac for future imports.</p>
+      <p>Nimbi tries to sync at launch using your saved Nintendo sign-in. If Nintendo asks you to sign in again, use Import Nintendo library.</p>
       {action === "import" ? (
         <>
           <p role="status">Waiting for Nintendo. You can keep using Nimbi while the import runs.</p>

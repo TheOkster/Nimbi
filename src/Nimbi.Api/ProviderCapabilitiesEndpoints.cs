@@ -1,8 +1,11 @@
 using Nimbi.Api.Sources;
 using Nimbi.Api.Sources.Epic;
+using Nimbi.Api.Sources.Ea;
+using Nimbi.Api.Sources.Ubisoft;
 using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Steam;
+using Nimbi.Api.Sources.Humble;
 
 namespace Nimbi.Api;
 
@@ -32,8 +35,11 @@ internal static class ProviderCapabilitiesEndpoints
                     SignInPath: GogSignIn.Url, AccountFlow: "standard"),
                 new("nintendo", "Nintendo",
                     Installed: desktopClient, SignIn: desktopClient, LibrarySync: desktopClient, AccountFlow: "nintendo"),
-                new("ubisoft", "Ubisoft Connect"),
-                new("ea", "EA app"),
+                new("ubisoft", "Ubisoft Connect", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
+                    SignInPath: UbisoftSignIn.Url, AccountFlow: "standard"),
+                new("ea", "EA app", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true, SignInPath: EaClient.SignInUrl, AccountFlow: "standard"),
+                new("humble", "Humble Bundle", Installed: desktopClient, SignIn: desktopClient,
+                    LibrarySync: desktopClient, SignInPath: HumbleSignIn.LibraryUrl, AccountFlow: "standard"),
                 new("igdb", "IGDB", Installed: true, MetadataEnrichment: igdb.Configured, Artwork: igdb),
                 new("steamgriddb", "SteamGridDB", Installed: true, Artwork: artwork.Status("steamgriddb"))
             ];

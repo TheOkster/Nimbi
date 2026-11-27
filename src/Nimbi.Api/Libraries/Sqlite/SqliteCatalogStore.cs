@@ -8,7 +8,7 @@ public sealed class SqliteCatalogStore(NimbiDb db) : ICatalogStore
     public Task<CatalogSnapshot> LoadAsync(CancellationToken cancellationToken)
     {
         using var connection = db.OpenConnection();
-        var platforms = LoadItems(connection, "platform");
+        var platforms = LoadPlatforms(connection);
         var sources = LoadItems(connection, "source");
         var storefronts = LoadItems(connection, "storefront");
         var statuses = LoadStatuses(connection);
@@ -40,7 +40,7 @@ public sealed class SqliteCatalogStore(NimbiDb db) : ICatalogStore
             clearStatuses.ExecuteNonQuery();
         }
 
-        InsertItems(connection, tx, "platform", userEntries.Platforms);
+        InsertPlatforms(connection, tx, userEntries.Platforms);
         InsertItems(connection, tx, "source", userEntries.Sources);
         InsertItems(connection, tx, "storefront", userEntries.Storefronts);
 
@@ -89,6 +89,30 @@ public sealed class SqliteCatalogStore(NimbiDb db) : ICatalogStore
         return items;
     }
 
+    private static IReadOnlyList<PlatformCatalogItem> LoadPlatforms(SqliteConnection connection)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT id, label, short_label, icon_url, built_in
+            FROM catalog_items
+            WHERE kind = 'platform'
+            ORDER BY label COLLATE NOCASE;
+            """;
+        var items = new List<PlatformCatalogItem>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            items.Add(new PlatformCatalogItem(
+                reader.GetString(0),
+                reader.GetString(1),
+                reader.GetString(2),
+                reader.IsDBNull(3) ? null : reader.GetString(3),
+                reader.GetInt32(4) != 0));
+        }
+
+        return items;
+    }
+
     private static IReadOnlyList<CompletionStatus> LoadStatuses(SqliteConnection connection)
     {
         using var command = connection.CreateCommand();
@@ -132,6 +156,27 @@ public sealed class SqliteCatalogStore(NimbiDb db) : ICatalogStore
             command.Parameters.AddWithValue("$short", item.ShortLabel);
             command.Parameters.AddWithValue("$icon", (object?)item.IconUrl ?? DBNull.Value);
             command.Parameters.AddWithValue("$sort", item.SortOrder);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private static void InsertPlatforms(
+        SqliteConnection connection,
+        SqliteTransaction tx,
+        IReadOnlyList<PlatformCatalogItem> items)
+    {
+        foreach (var item in items)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = tx;
+            command.CommandText = """
+                INSERT INTO catalog_items(kind, id, label, short_label, icon_url, sort_order, built_in)
+                VALUES ('platform', $id, $label, $short, $icon, 0, 0);
+                """;
+            command.Parameters.AddWithValue("$id", item.Id);
+            command.Parameters.AddWithValue("$label", item.Label);
+            command.Parameters.AddWithValue("$short", item.ShortLabel);
+            command.Parameters.AddWithValue("$icon", (object?)item.IconUrl ?? DBNull.Value);
             command.ExecuteNonQuery();
         }
     }

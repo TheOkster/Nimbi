@@ -129,9 +129,14 @@ public sealed partial class SqliteGameRepository
     {
         if (!entitlement.HasDlc && !entitlement.HasUpgrade) return;
         Execute(connection, tx, """
-            UPDATE copies SET nintendo_dlc = MAX(nintendo_dlc, $dlc), nintendo_upgrade = MAX(nintendo_upgrade, $upgrade)
+            UPDATE copies SET provider_data_json = json_patch(
+                provider_data_json,
+                json_object('nintendo', json_object(
+                    'dlc', json(CASE WHEN json_extract(provider_data_json, '$.nintendo.dlc') = 1 OR $dlc = 1 THEN 'true' ELSE 'false' END),
+                    'upgrade', json(CASE WHEN json_extract(provider_data_json, '$.nintendo.upgrade') = 1 OR $upgrade = 1 THEN 'true' ELSE 'false' END)
+                )))
             WHERE id = $id;
-            """, ("$dlc", entitlement.HasDlc), ("$upgrade", entitlement.HasUpgrade), ("$id", copyId));
+            """, ("$dlc", entitlement.HasDlc ? 1 : 0), ("$upgrade", entitlement.HasUpgrade ? 1 : 0), ("$id", copyId));
     }
 
     private sealed record NintendoOriginalCopy(Guid CopyId, Guid GameId, string Title, string Platform, CopyFormat? Format);

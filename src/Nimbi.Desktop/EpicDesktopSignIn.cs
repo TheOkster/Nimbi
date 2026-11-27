@@ -1,21 +1,21 @@
 using System.Net.Http.Json;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using Nimbi.Api.Sources.Epic;
 using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.PlayStation;
+using Nimbi.Api.Sources.Ubisoft;
+using Nimbi.Desktop.Mac;
 using Photino.NET;
 
 namespace Nimbi.Desktop;
 
 internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provider provider = EpicDesktopSignIn.Provider.Epic)
 {
-    internal enum Provider { Epic, Gog, PlayStation }
+    internal enum Provider { Epic, Gog, PlayStation, Ubisoft }
 
     private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false })
         { Timeout = TimeSpan.FromMinutes(5) };
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private readonly NativeResult _callback = Complete;
     private static TaskCompletionSource<string?>? _pending;
 
     public async Task RunAsync(PhotinoWindow window)
@@ -28,11 +28,19 @@ internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provi
         {
             Provider.Gog => ("gog", "GOG", GogSignIn.Url),
             Provider.PlayStation => ("playstation", "PlayStation Network", PlayStationSignIn.AuthorizationUrl(Guid.NewGuid().ToString("N"))),
+            Provider.Ubisoft => ("ubisoft", "Ubisoft Connect", UbisoftSignIn.Url),
             _ => ("epic", "Epic", EpicSignIn.Url)
         };
         try
         {
-            Open(address, provider, _callback);
+            var nativeProvider = provider switch
+            {
+                Provider.Gog => MacSignInWindow.Provider.Gog,
+                Provider.PlayStation => MacSignInWindow.Provider.PlayStation,
+                Provider.Ubisoft => MacSignInWindow.Provider.Ubisoft,
+                _ => MacSignInWindow.Provider.Epic
+            };
+            MacSignInWindow.Open(nativeProvider, address, code => pending.TrySetResult(code));
             var code = await pending.Task;
             if (code is null)
             {
@@ -68,17 +76,8 @@ internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provi
         window.SendWebMessage(JsonSerializer.Serialize(result with { Type = $"{id}-sign-in" }, Json));
     }
 
-    private static void Complete(IntPtr code) =>
-        Volatile.Read(ref _pending)?.TrySetResult(Marshal.PtrToStringUTF8(code));
-
     private sealed record SignInResult(ImportResult? Import = null, string? Error = null,
         bool Cancelled = false, string Type = "epic-sign-in");
     private sealed record ImportResult(int Added, int Updated);
     private sealed record ErrorResponse(string Error);
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void NativeResult(IntPtr code);
-
-    [DllImport("libNimbiEpicSignIn.dylib", EntryPoint = "NimbiOpenEpicSignIn", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void Open([MarshalAs(UnmanagedType.LPUTF8Str)] string address, Provider provider, NativeResult callback);
 }

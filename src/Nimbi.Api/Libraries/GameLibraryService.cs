@@ -105,7 +105,7 @@ public sealed class GameLibraryService(
 
     private LibraryFacets BuildFacets() => new(
         catalog.Platforms
-            .OrderBy(item => item.SortOrder)
+            .OrderBy(item => item.Label, StringComparer.OrdinalIgnoreCase)
             .Select(item => new FilterOption(item.Id, item.Label))
             .ToList(),
         catalog.Sources
@@ -213,8 +213,7 @@ public sealed class GameLibraryService(
                     item.UnlockedAt,
                     item.Hidden))
                 .ToList(),
-            copy.NintendoDlc,
-            copy.NintendoUpgrade);
+            copy.ProviderData);
     }
 
     private static AchievementProgress? AggregateAchievements(Game game)

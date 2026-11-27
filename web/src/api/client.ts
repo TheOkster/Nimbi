@@ -1,4 +1,4 @@
-import type { CatalogItem, CopyFormat, LibraryCatalog, LibraryGame } from "../types";
+import type { CatalogItem, CopyFormat, LibraryCatalog, LibraryGame, PlatformCatalogItem } from "../types";
 import type { AccountStore } from "../lib/storeAccounts";
 
 export type { AccountStore } from "../lib/storeAccounts";
@@ -7,12 +7,11 @@ export type { AccountStore } from "../lib/storeAccounts";
 type GameCopy = {
   id: string;
   externalId: string | null;
-  platform: CatalogItem;
+  platform: PlatformCatalogItem;
   source: CatalogItem;
   storefront: CatalogItem;
   format: CopyFormat | null;
-  nintendoDlc?: boolean;
-  nintendoUpgrade?: boolean;
+  providerData: Record<string, Record<string, unknown>>;
   achievementList: { id: string; name: string; description: string; unlocked: boolean; hidden: boolean; unlockedAt: string | null }[];
 };
 
@@ -131,15 +130,20 @@ async function request<T>(path: string, method = "GET", data?: unknown, signal?:
 
 function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
   const copy = game.copies[0];
+  const nintendoContent = game.copies.flatMap(copy => {
+    const nintendo = copy.providerData?.nintendo as { dlc?: boolean; upgrade?: boolean } | undefined;
+    return nintendo?.dlc || nintendo?.upgrade ? [{
+      id: copy.id, platform: copy.platform.label, dlc: Boolean(nintendo.dlc), upgrade: Boolean(nintendo.upgrade),
+    }] : [];
+  });
   return {
     ...detail?.metadata,
     id: game.id,
+    humblePurchaseStores: [...new Set(game.copies.filter(copy => copy.source.id === "humble").map(copy => copy.storefront.label))],
     providerIds: game.copies.flatMap(({ source, externalId }) =>
       externalId && source.id !== "manual" ? [{ providerId: source.id, externalId }] : []),
     name: game.title,
-    nintendoContent: game.copies.filter(copy => copy.nintendoDlc || copy.nintendoUpgrade).map(copy => ({
-      id: copy.id, platform: copy.platform.label, dlc: Boolean(copy.nintendoDlc), upgrade: Boolean(copy.nintendoUpgrade),
-    })),
+    nintendoContent,
     primaryCopyId: copy?.id,
     platform: copy?.platform.label ?? "Unknown",
     platformId: copy?.platform.id,
@@ -218,7 +222,7 @@ export const api = {
   disconnectSteam: () => request<void>("/api/sources/steam", "DELETE"),
   loadStore: (provider: AccountStore) => request<StoreStatus>(`/api/sources/${provider}`),
   loadLibraryRevision: (signal: AbortSignal) =>
-    request<{ revision: number; gogActivitySyncing: boolean }>("/api/library/revision", "GET", undefined, signal),
+    request<{ revision: number; gogActivitySyncing: boolean; providerSyncs: Record<string, { state: string; changedAt: string; message: string | null }> }>("/api/library/revision", "GET", undefined, signal),
   connectStore: (provider: AccountStore, code: string) =>
     request<StoreImportResult>(`/api/sources/${provider}/connect`, "POST", { code }),
   syncStore: (provider: AccountStore) => request<StoreImportResult>(`/api/sources/${provider}/sync`, "POST"),

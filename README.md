@@ -46,6 +46,8 @@ Open [http://localhost:5173](http://localhost:5173). Vite proxies `/api` to the 
 
 Nimbi can also run as a native macOS application using Photino.NET and WKWebView. The desktop host starts the same ASP.NET API in-process, chooses an available private loopback port, and closes the API with the window. The browser workflow above remains available.
 
+The macOS sign-in windows are implemented in C# and call the system's AppKit and WebKit frameworks directly. The page scripts are compiled from TypeScript with the frontend build. Nimbi doesn't compile or ship its own native sign-in library, and doesn't require the .NET macOS workload.
+
 Run the desktop app directly during development:
 
 ```bash
@@ -70,6 +72,12 @@ NIMBI_API_URL=http://localhost:5081 npm run dev
 ```
 
 Settings reads provider capabilities from the API. Steam supports sign-in and library sync when configured. SteamGridDB and IGDB provide artwork. Steam and IGDB can fill in game metadata.
+
+## Humble Bundle account sync
+
+On macOS, **Settings → Humble Bundle → Sign in to Humble Bundle** opens a persistent local WebKit session. Nimbi uses Humble’s games filter and imports only games with a direct DRM-free download entitlement. Books, software, and key-only releases are ignored. Nimbi never stores a Humble password or redemption key. The same session is reused for launch sync and can be cleared with **Disconnect**.
+
+For troubleshooting, select **Open integration logs** in the Humble settings. The current log is `~/Library/Application Support/Nimbi/logs/integrations.jsonl` (under `NIMBI_DATA_DIR/logs` if configured). Nimbi keeps the current file and one rotated file, approximately 512 KiB each. Logs stay on your device and include attempt IDs, stages, elapsed time, failure codes, and counts—not credentials, full URLs, payloads, or game titles.
 
 ## Artwork and IGDB metadata
 

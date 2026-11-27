@@ -3,7 +3,7 @@ import { api, type AccountStore } from "./api/client";
 import { useConnections } from "./context/ConnectionsContext";
 import { useLibrary } from "./context/LibraryContext";
 
-import { desktopSignIn, hasDesktopSignIn, openDesktopSignInPage } from "./lib/desktopSignIn";
+import { desktopSignIn, forgetHumbleSignIn, hasDesktopSignIn, openDesktopSignInPage, openIntegrationLogs } from "./lib/desktopSignIn";
 import { storeAccountActions } from "./lib/storeAccounts";
 
 export default function StoreSettings({ provider, label, signInUrl, librarySync }: {
@@ -29,11 +29,15 @@ export default function StoreSettings({ provider, label, signInUrl, librarySync 
     setError("");
     try {
       if (action === "disconnect") {
+          if (provider === "humble" && nativeAvailable) {
+            const cleared = await forgetHumbleSignIn();
+            if (cleared.error) throw new Error(cleared.error);
+          }
         await api.disconnectStore(provider);
         setMessage(`${label} disconnected.`);
       } else {
         let result;
-        if (action === "connect-native") {
+        if (action === "connect-native" || (provider === "humble" && action === "sync")) {
           const response = await desktopSignIn(provider);
           if (response.cancelled) return;
           if (!response.import) throw new Error(response.error ?? `Nimbi could not connect your ${label} account.`);
@@ -54,13 +58,13 @@ export default function StoreSettings({ provider, label, signInUrl, librarySync 
     }
   }
 
-  const manualSignIn = (
+  const manualSignIn = provider === "humble" ? null : (
     <form className="artwork-settings-form" autoComplete="off" onSubmit={event => {
       event.preventDefault();
       void run("connect");
     }}>
       <a href={signInUrl} target="_blank" rel="noreferrer" onClick={event => {
-        if (openDesktopSignInPage(provider)) event.preventDefault();
+        if (provider !== "ea" && provider !== "ubisoft" && openDesktopSignInPage(provider)) event.preventDefault();
       }}>Sign in on {label} ↗</a>
       {provider === "playstation" && <a href="https://ca.account.sony.com/api/v1/ssocookie"
         target="_blank" rel="noreferrer" onClick={event => {
@@ -82,17 +86,22 @@ export default function StoreSettings({ provider, label, signInUrl, librarySync 
       {provider === "gog" && status?.connected && gogActivitySyncing && <p role="status">Syncing GOG playtime and achievements…</p>}
       {(!status?.connected || reconnect) && (
         <>
-          {nativeAvailable ? (
+          {nativeAvailable && provider !== "ea" ? (
             <div className="artwork-settings-form">
               <button className="glass-button" disabled={busy} onClick={() => void run("connect-native")}>Sign in to {label}</button>
-              <details><summary>{provider === "playstation" ? "Sign in with NPSSO" : "Sign in with a code"}</summary>{manualSignIn}</details>
+              {provider !== "humble" && <details><summary>{provider === "playstation" ? "Sign in with NPSSO" : "Sign in with a code"}</summary>{manualSignIn}</details>}
             </div>
           ) : manualSignIn}
           {reconnect && <button className="glass-button" type="button" disabled={busy} onClick={() => setReconnect(false)}>Cancel</button>}
         </>
       )}
       {message && <p role="status">{message}</p>}
+      {provider === "ea" && <p>EA access tokens expire; reconnect with a fresh token if sync is rejected.</p>}
+      {provider === "ubisoft" && <p>Unofficial integration. Enable Remember me for background sync. Without it, the connection lasts only until the session expires or Nimbi closes. Nimbi never saves your password.</p>}
+      {provider === "humble" && <p>Humble sign-in uses a persistent macOS WebKit session. Nimbi imports only games with a direct DRM-free download and never stores your Humble password.</p>}
       {error && <p role="alert">{error}</p>}
+      {provider === "humble" && nativeAvailable &&
+        <button className="glass-button" type="button" onClick={openIntegrationLogs}>Open integration logs</button>}
       {busy && <p role="status">Working with {label}…</p>}
       {status?.connected && !reconnect && <footer>
         {librarySync && <button className="glass-button" disabled={busy} onClick={() => void run("sync")}>Sync library</button>}

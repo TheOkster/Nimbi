@@ -1,0 +1,12 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "none",
+    "types": [],
+    "strict": true,
+    "rootDir": "portal",
+    "outDir": "dist/native"
+  },
+  "include": ["portal/*.ts"]
+}

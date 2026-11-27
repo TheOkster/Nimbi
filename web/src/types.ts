@@ -4,10 +4,18 @@ export type CatalogItem = {
   sortOrder: number;
 };
 
+export type PlatformCatalogItem = {
+  id: string;
+  label: string;
+  shortLabel: string;
+  iconUrl: string | null;
+  builtIn: boolean;
+};
+
 type CompletionStatus = CatalogItem & { accent: string };
 
 export type LibraryCatalog = {
-  platforms: CatalogItem[];
+  platforms: PlatformCatalogItem[];
   sources: CatalogItem[];
   storefronts: CatalogItem[];
   statuses: CompletionStatus[];
@@ -61,6 +69,7 @@ export type LibraryGame = {
   platformId?: string;
   otherCopies?: { platformId: string; platformLabel: string; sourceId: string; sourceLabel: string }[];
   nintendoContent?: { id: string; platform: string; dlc: boolean; upgrade: boolean }[];
+  humblePurchaseStores?: string[];
   source: GameSource;
   storefrontId: string;
   format: CopyFormat | null;

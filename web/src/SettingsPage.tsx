@@ -22,7 +22,7 @@ const steamMessages: Record<string, string> = {
 
 export default function SettingsPage() {
   const { providers, steam, stores, reload: reloadConnections } = useConnections();
-  const { games, reload: reloadLibrary } = useLibrary();
+  const { games, reload: reloadLibrary, providerSyncs } = useLibrary();
   const { reportError } = useErrors();
   const { addNotification } = useNotifications();
   const { goToLibrary } = useRoute();
@@ -143,6 +143,7 @@ export default function SettingsPage() {
             const metadataProvider = isSteam ? "steam" : isIgdb ? "igdb" : null;
             const connected = isSteam && Boolean(steam?.connected);
             const connectedLabel = connected || (store && stores[store]?.connected);
+            const launchSync = providerSyncs[provider.id];
             const capabilities = [
               provider.signIn && "Sign-in",
               provider.librarySync && "Library sync",
@@ -159,6 +160,10 @@ export default function SettingsPage() {
                   </span>
                 </header>
                 {capabilities.length > 0 && <p>{capabilities.join(" · ")}</p>}
+                {launchSync && launchSync.state !== "skipped" && <p role="status">
+                  Launch sync: {launchSync.state === "syncing" ? "in progress" : launchSync.state}
+                  {launchSync.message ? ` · ${launchSync.message}` : ""}
+                </p>}
                 {store && provider.signIn && provider.signInPath && <StoreSettings provider={store} label={provider.label}
                   signInUrl={provider.signInPath} librarySync={provider.librarySync} />}
                 {provider.accountFlow === "nintendo" && <NintendoSettings available={provider.librarySync} />}

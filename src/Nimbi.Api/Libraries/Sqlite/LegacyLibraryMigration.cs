@@ -183,7 +183,11 @@ public sealed partial class SqliteGameRepository
         id ??= $"legacy-{Guid.NewGuid():N}";
         Execute(connection, tx, """
             INSERT INTO catalog_items(kind,id,label,short_label,sort_order,built_in)
-            VALUES ($kind,$id,$label,$label,(SELECT COALESCE(MAX(sort_order),-1)+1 FROM catalog_items WHERE kind=$kind),0);
+            VALUES ($kind,$id,$label,$label,
+                CASE WHEN $kind = 'platform' THEN 0
+                     ELSE (SELECT COALESCE(MAX(sort_order),-1)+1 FROM catalog_items WHERE kind=$kind)
+                END,
+                0);
             """, ("$kind", kind), ("$id", id), ("$label", label));
         return id;
     }

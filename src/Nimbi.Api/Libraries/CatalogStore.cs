@@ -4,7 +4,7 @@ namespace Nimbi.Api.Libraries;
 
 public sealed record CatalogSnapshot
 {
-    public IReadOnlyList<CatalogItem> Platforms { get; init; } = [];
+    public IReadOnlyList<PlatformCatalogItem> Platforms { get; init; } = [];
     public IReadOnlyList<CatalogItem> Sources { get; init; } = [];
     public IReadOnlyList<CatalogItem> Storefronts { get; init; } = [];
     public IReadOnlyList<CompletionStatus> Statuses { get; init; } = [];

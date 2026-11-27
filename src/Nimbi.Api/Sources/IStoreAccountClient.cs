@@ -19,3 +19,16 @@ internal interface IStoreAccountClient
     Task<IReadOnlyList<ImportedTitle>> GetLibraryAsync(string access, string account, CancellationToken ct);
     Task<StoreGameActivity> GetGameActivityAsync(string access, string account, string externalId, CancellationToken ct);
 }
+
+internal interface IBatchStoreActivityClient
+{
+    Task<IReadOnlyDictionary<string, StoreGameActivity>> GetLibraryActivityAsync(
+        string access, string account, IReadOnlyList<string> externalIds, CancellationToken ct);
+}
+
+internal interface ITemporaryStoreSession
+{
+    bool HasTemporarySession { get; }
+    StoreSession? TemporarySession { get; }
+    void ClearTemporarySession();
+}

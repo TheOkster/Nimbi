@@ -31,6 +31,9 @@ public sealed class NintendoLibraryImport
 
         return new(result.Games.Added, result.Games.Updated, result.Linked, mapped.Borrowed, issues, result.InferredBaseAdded);
     }
+
+    public void ReportLaunchSync(string state, string? message = null) =>
+        _updates.SetProviderSync("nintendo", state, message);
 }
 
 public sealed record NintendoImportIssue(string Title, string Reason);

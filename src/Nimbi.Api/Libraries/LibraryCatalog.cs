@@ -8,18 +8,18 @@ public sealed record CreateCompletionStatusRequest(string Label);
 
 public interface ILibraryCatalog
 {
-    IReadOnlyList<CatalogItem> Platforms { get; }
+    IReadOnlyList<PlatformCatalogItem> Platforms { get; }
     IReadOnlyList<CatalogItem> Sources { get; }
     IReadOnlyList<CatalogItem> Storefronts { get; }
     IReadOnlyList<CompletionStatus> Statuses { get; }
     CatalogSnapshot Snapshot { get; }
 
-    CatalogItem Platform(string id);
+    PlatformCatalogItem Platform(string id);
     CatalogItem Source(string id);
     CatalogItem Storefront(string id);
     CompletionStatus Status(string id);
 
-    Task<CatalogItem> AddPlatformAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken);
+    Task<PlatformCatalogItem> AddPlatformAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken);
     Task<CatalogItem> AddSourceAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken);
     Task<CatalogItem> AddStorefrontAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken);
     Task<CompletionStatus> AddStatusAsync(CreateCompletionStatusRequest request, CancellationToken cancellationToken);
@@ -37,7 +37,7 @@ public sealed class LibraryCatalog : ILibraryCatalog
         _snapshot = store.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
     }
 
-    public IReadOnlyList<CatalogItem> Platforms => Snapshot.Platforms;
+    public IReadOnlyList<PlatformCatalogItem> Platforms => Snapshot.Platforms;
     public IReadOnlyList<CatalogItem> Sources => Snapshot.Sources;
     public IReadOnlyList<CatalogItem> Storefronts => Snapshot.Storefronts;
     public IReadOnlyList<CompletionStatus> Statuses => Snapshot.Statuses;
@@ -46,11 +46,14 @@ public sealed class LibraryCatalog : ILibraryCatalog
     {
         get
         {
-            lock (_gate) return _snapshot;
+            lock (_gate)
+            {
+                return _snapshot with { Platforms = SortPlatforms(_snapshot.Platforms) };
+            }
         }
     }
 
-    public CatalogItem Platform(string id) => Resolve(Snapshot.Platforms, id, "Unknown platform");
+    public PlatformCatalogItem Platform(string id) => ResolvePlatform(Snapshot.Platforms, id);
     public CatalogItem Source(string id) => Resolve(Snapshot.Sources, id, "Unknown source");
     public CatalogItem Storefront(string id) => Resolve(Snapshot.Storefronts, id, "Unknown storefront");
 
@@ -61,8 +64,28 @@ public sealed class LibraryCatalog : ILibraryCatalog
         return match ?? new CompletionStatus(id, id, CompletionStatus.DefaultAccent, int.MaxValue, false);
     }
 
-    public Task<CatalogItem> AddPlatformAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken)
-        => AddItemAsync(request, current => current.Platforms, (current, items) => current with { Platforms = items }, cancellationToken);
+    public async Task<PlatformCatalogItem> AddPlatformAsync(
+        CreateCatalogItemRequest request,
+        CancellationToken cancellationToken)
+    {
+        var label = ValidateAndTrimLabel(request.Label);
+        PlatformCatalogItem created;
+
+        lock (_gate)
+        {
+            var id = MakeUniqueId(_snapshot.Platforms.Select(item => item.Id), label);
+            created = new PlatformCatalogItem(
+                id,
+                label,
+                string.IsNullOrWhiteSpace(request.ShortLabel) ? ShortLabelFrom(label) : request.ShortLabel.Trim(),
+                string.IsNullOrWhiteSpace(request.IconUrl) ? null : request.IconUrl.Trim(),
+                false);
+            _snapshot = _snapshot with { Platforms = _snapshot.Platforms.Append(created).ToList() };
+        }
+
+        await PersistUserCatalogAsync(cancellationToken);
+        return created;
+    }
 
     public Task<CatalogItem> AddSourceAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken)
         => AddItemAsync(request, current => current.Sources, (current, items) => current with { Sources = items }, cancellationToken);
@@ -149,6 +172,9 @@ public sealed class LibraryCatalog : ILibraryCatalog
 
     private static int NextSort(IEnumerable<int> orders) => orders.DefaultIfEmpty(-1).Max() + 1;
 
+    private static IReadOnlyList<PlatformCatalogItem> SortPlatforms(IEnumerable<PlatformCatalogItem> platforms) =>
+        platforms.OrderBy(item => item.Label, StringComparer.OrdinalIgnoreCase).ToList();
+
     private static string ShortLabelFrom(string label)
     {
         var compact = new string(label.Where(char.IsLetterOrDigit).ToArray());
@@ -186,5 +212,14 @@ public sealed class LibraryCatalog : ILibraryCatalog
 
         var shortLabel = id.Length == 0 ? "?" : id[..Math.Min(3, id.Length)].ToUpperInvariant();
         return new CatalogItem(id, fallbackLabel, shortLabel, null, int.MaxValue, false);
+    }
+
+    private static PlatformCatalogItem ResolvePlatform(IReadOnlyList<PlatformCatalogItem> items, string id)
+    {
+        var match = items.FirstOrDefault(item => item.Id.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (match is not null) return match;
+
+        var shortLabel = id.Length == 0 ? "?" : id[..Math.Min(3, id.Length)].ToUpperInvariant();
+        return new PlatformCatalogItem(id, "Unknown platform", shortLabel, null, false);
     }
 }

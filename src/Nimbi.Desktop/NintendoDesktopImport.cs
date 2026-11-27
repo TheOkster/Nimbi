@@ -1,7 +1,7 @@
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Nimbi.Api.Sources.Nintendo;
+using Nimbi.Desktop.Mac;
 using Photino.NET;
 
 namespace Nimbi.Desktop;
@@ -9,23 +9,60 @@ namespace Nimbi.Desktop;
 internal sealed class NintendoDesktopImport(NintendoLibraryImport library)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly Lazy<string> PortalScript = new(() =>
-    {
-        using var stream = typeof(NintendoDesktopImport).Assembly.GetManifestResourceStream("NintendoPortalImport.js")
-            ?? throw new InvalidOperationException("Nintendo portal script is missing.");
-        using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
-    });
-    private readonly NativeResult _callback = Complete;
+    private static readonly Lazy<string> PortalScript = new(() => MacSignInWindow.ReadScript("NintendoPortalImport.js"));
     private static TaskCompletionSource<string?>? _pending;
+    private static TaskCompletionSource<string?>? _launchPending;
+
+    public async Task RunAtLaunchAsync(CancellationToken ct)
+    {
+        var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _launchPending, pending, null) is not null) return;
+        library.ReportLaunchSync("syncing");
+        try
+        {
+            MacSignInWindow.SyncNintendo(NintendoLibraryImport.PortalUrl, PortalScript.Value, value => pending.TrySetResult(value));
+            var reply = await pending.Task.WaitAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            switch (reply)
+            {
+                case "no-session":
+                case "superseded":
+                    library.ReportLaunchSync("skipped");
+                    break;
+                case "sign-in-required":
+                    library.ReportLaunchSync("needs-attention", "Sign in again using Import Nintendo library.");
+                    break;
+                case "timed-out":
+                case "unavailable":
+                case null:
+                    library.ReportLaunchSync("failed", "Nintendo’s full card list could not be loaded. Your library was kept.");
+                    break;
+                default:
+                    var result = library.Import(reply, ct);
+                    library.ReportLaunchSync(result.Issues.Count == 0 ? "synced" : "partial",
+                        result.Issues.Count == 0 ? null : $"{result.Issues.Count} Nintendo cards could not be imported.");
+                    break;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Nintendo launch sync failed ({error.GetType().Name}).");
+            library.ReportLaunchSync("failed", "Nintendo’s background import failed. Your existing library was kept.");
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _launchPending, null, pending);
+        }
+    }
 
     public static void UpdateWindow(string message)
     {
         switch (message)
         {
-            case "nintendo-import:show": ControlWindow(WindowAction.Show); break;
-            case "nintendo-import:reload": ControlWindow(WindowAction.Reload); break;
-            case "nintendo-import:cancel": ControlWindow(WindowAction.Cancel); break;
+            case "nintendo-import:show": MacSignInWindow.ControlNintendo(MacSignInWindow.WindowAction.Show); break;
+            case "nintendo-import:reload": MacSignInWindow.ControlNintendo(MacSignInWindow.WindowAction.Reload); break;
+            case "nintendo-import:cancel": MacSignInWindow.ControlNintendo(MacSignInWindow.WindowAction.Cancel); break;
         }
     }
 
@@ -37,7 +74,7 @@ internal sealed class NintendoDesktopImport(NintendoLibraryImport library)
         Result result;
         try
         {
-            Open(NintendoLibraryImport.PortalUrl, PortalScript.Value, _callback);
+            MacSignInWindow.OpenNintendo(NintendoLibraryImport.PortalUrl, PortalScript.Value, value => pending.TrySetResult(value));
             var cards = await pending.Task.WaitAsync(ct);
             if (cards is null)
                 result = new(Cancelled: true);
@@ -82,7 +119,7 @@ internal sealed class NintendoDesktopImport(NintendoLibraryImport library)
         {
             try
             {
-                ForgetSession(_callback);
+                MacSignInWindow.ForgetNintendo(value => pending.TrySetResult(value));
                 error = await pending.Task.WaitAsync(ct) == "cleared" ? null : "Nimbi could not clear the Nintendo sign-in.";
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -103,24 +140,6 @@ internal sealed class NintendoDesktopImport(NintendoLibraryImport library)
             window.SendWebMessage(JsonSerializer.Serialize(new { Type = "nintendo-session-forgotten", Error = error }, Json));
     }
 
-    private static void Complete(IntPtr data) =>
-        Volatile.Read(ref _pending)?.TrySetResult(Marshal.PtrToStringUTF8(data));
-
     private sealed record Result(NintendoImportResult? Import = null, string? Error = null, bool Cancelled = false,
         string Type = "nintendo-sign-in");
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void NativeResult(IntPtr data);
-
-    private enum WindowAction { Show, Reload, Cancel }
-
-    [DllImport("libNimbiEpicSignIn.dylib", EntryPoint = "NimbiOpenNintendoSignIn", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void Open([MarshalAs(UnmanagedType.LPUTF8Str)] string address,
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string script, NativeResult callback);
-
-    [DllImport("libNimbiEpicSignIn.dylib", EntryPoint = "NimbiControlNintendoSignIn", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void ControlWindow(WindowAction action);
-
-    [DllImport("libNimbiEpicSignIn.dylib", EntryPoint = "NimbiForgetNintendoSession", CallingConvention = CallingConvention.Cdecl)]
-    private static extern void ForgetSession(NativeResult callback);
 }

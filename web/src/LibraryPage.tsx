@@ -30,7 +30,8 @@ function gameSources(game: LibraryGame) {
 function catalogOptions(
   games: LibraryGame[],
   entries: (game: LibraryGame) => { id: string; label: string }[],
-  catalog: { id: string; label: string; sortOrder: number }[],
+  catalog: { id: string; label: string; sortOrder?: number }[],
+  orderByLabel = false,
 ): FilterOption[] {
   const labels = new Map(catalog.map((item) => [item.id, item.label]));
   const orders = new Map(catalog.map((item) => [item.id, item.sortOrder]));
@@ -43,8 +44,10 @@ function catalogOptions(
     return [...ids];
   }));
   return Array.from(counts, ([value, count]) => ({ value, label: labels.get(value) ?? value, count }))
-    .sort((a, b) => (orders.get(a.value) ?? Infinity) - (orders.get(b.value) ?? Infinity)
-      || a.label.localeCompare(b.label));
+    .sort((a, b) => orderByLabel
+      ? a.label.localeCompare(b.label)
+      : (orders.get(a.value) ?? Infinity) - (orders.get(b.value) ?? Infinity)
+        || a.label.localeCompare(b.label));
 }
 
 function optionCounts(values: string[]) {
@@ -77,7 +80,7 @@ export default function LibraryPage() {
   const [selectedGames, setSelectedGames] = useState<Set<string>>(new Set());
   const [bulkCategory, setBulkCategory] = useState("");
 
-  const platformOptions = useMemo(() => catalogOptions(games, gamePlatforms, catalog.platforms), [games, catalog]);
+  const platformOptions = useMemo(() => catalogOptions(games, gamePlatforms, catalog.platforms, true), [games, catalog]);
   const sourceOptions = useMemo(() => catalogOptions(games, gameSources, catalog.sources), [games, catalog]);
   const formatOptions = useMemo(() => {
     const counts = optionCounts(games.map((game) => game.format ?? "Unknown"));

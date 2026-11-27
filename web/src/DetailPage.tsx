@@ -253,6 +253,8 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                     <Info label="Format" value={game.format ?? "Unspecified"} />
                     <Info label="Status" value={status.label} />
                     <Info label="Storefront" value={storefrontLabel} />
+                    {game.humblePurchaseStores && game.humblePurchaseStores.length > 0 &&
+                      <Info label="Humble purchase" value={game.humblePurchaseStores.join(", ")} />}
                     {game.nintendoContent?.map(copy => (
                       <Info key={copy.id} label={copy.platform}
                         value={[copy.dlc && "DLC owned", copy.upgrade && "Upgrade owned"].filter(Boolean).join(" · ")} />

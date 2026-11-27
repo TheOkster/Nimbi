@@ -22,6 +22,13 @@ public sealed record CatalogItem(
     int SortOrder,
     bool BuiltIn);
 
+public sealed record PlatformCatalogItem(
+    string Id,
+    string Label,
+    string ShortLabel,
+    string? IconUrl,
+    bool BuiltIn);
+
 public sealed record CompletionStatus(
     string Id,
     string Label,

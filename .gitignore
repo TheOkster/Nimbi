@@ -12,3 +12,4 @@ src/Nimbi.Api/Data/nimbi.db
 src/Nimbi.Api/Data/nimbi.db-*
 src/Nimbi.Api/Data/local-*.json
 src/Nimbi.Api/Data/*.tmp
+src/Nimbi.Api/Data/logs/

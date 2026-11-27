@@ -5,7 +5,7 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 internal static class SqliteMigrations
 {
-    internal const int CurrentVersion = 13;
+    internal const int CurrentVersion = 16;
 
     internal static void Apply(SqliteConnection connection)
     {
@@ -187,6 +187,41 @@ internal static class SqliteMigrations
                 """;
             command.ExecuteNonQuery();
             version = 13;
+        }
+
+        if (version == 13)
+        {
+            command.CommandText = """
+                CREATE TABLE humble_acquisitions (
+                    copy_id TEXT PRIMARY KEY NOT NULL COLLATE NOCASE REFERENCES copies(id) ON DELETE CASCADE
+                );
+                """;
+            command.ExecuteNonQuery();
+            version = 14;
+        }
+
+        if (version == 14)
+        {
+            command.CommandText = "UPDATE catalog_items SET sort_order = 0 WHERE kind = 'platform';";
+            command.ExecuteNonQuery();
+            version = 15;
+        }
+
+        if (version == 15)
+        {
+            command.CommandText = """
+                ALTER TABLE copies ADD COLUMN provider_data_json TEXT NOT NULL DEFAULT '{}';
+                UPDATE copies
+                SET provider_data_json = json_object(
+                    'nintendo', json_object(
+                        'dlc', json(CASE WHEN nintendo_dlc = 1 THEN 'true' ELSE 'false' END),
+                        'upgrade', json(CASE WHEN nintendo_upgrade = 1 THEN 'true' ELSE 'false' END)
+                    )
+                )
+                WHERE nintendo_dlc = 1 OR nintendo_upgrade = 1;
+                """;
+            command.ExecuteNonQuery();
+            version = 16;
         }
 
         command.CommandText = """

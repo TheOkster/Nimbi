@@ -77,7 +77,7 @@ public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
 
         // Reconcile defaults by ID. A user-owned row wins if a later release introduces its ID.
         using var tx = connection.BeginTransaction();
-        InsertCatalogItems(connection, tx, "platform", snapshot.Platforms ?? []);
+        InsertCatalogPlatforms(connection, tx, snapshot.Platforms ?? []);
         InsertCatalogItems(connection, tx, "source", snapshot.Sources ?? []);
         InsertCatalogItems(connection, tx, "storefront", snapshot.Storefronts ?? []);
         foreach (var status in snapshot.Statuses ?? [])
@@ -125,6 +125,31 @@ public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
             command.Parameters.AddWithValue("$short", item.ShortLabel);
             command.Parameters.AddWithValue("$icon", (object?)item.IconUrl ?? DBNull.Value);
             command.Parameters.AddWithValue("$sort", item.SortOrder);
+            command.ExecuteNonQuery();
+        }
+    }
+
+    private static void InsertCatalogPlatforms(
+        SqliteConnection connection,
+        SqliteTransaction tx,
+        IReadOnlyList<Models.PlatformCatalogItem> items)
+    {
+        foreach (var item in items)
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = tx;
+            command.CommandText = """
+                INSERT INTO catalog_items(kind, id, label, short_label, icon_url, sort_order, built_in)
+                VALUES ('platform', $id, $label, $short, $icon, 0, 1)
+                ON CONFLICT(kind, id) DO UPDATE SET
+                    label = excluded.label, short_label = excluded.short_label,
+                    icon_url = excluded.icon_url, sort_order = 0
+                WHERE catalog_items.built_in = 1;
+                """;
+            command.Parameters.AddWithValue("$id", item.Id);
+            command.Parameters.AddWithValue("$label", item.Label);
+            command.Parameters.AddWithValue("$short", item.ShortLabel);
+            command.Parameters.AddWithValue("$icon", (object?)item.IconUrl ?? DBNull.Value);
             command.ExecuteNonQuery();
         }
     }

@@ -4,8 +4,10 @@ using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.DependencyInjection;
 using Nimbi.Api;
+using Nimbi.Api.Sources;
 using Nimbi.Api.Sources.Epic;
 using Nimbi.Api.Sources.Gog;
+using Nimbi.Api.Sources.Humble;
 using Nimbi.Api.Sources.Nintendo;
 using Nimbi.Api.Sources.PlayStation;
 using Photino.NET;
@@ -45,7 +47,10 @@ internal static class Program
             var epicSignIn = new EpicDesktopSignIn(url);
             var gogSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Gog);
             var playStationSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.PlayStation);
+            var ubisoftSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Ubisoft);
             var nintendoImport = new NintendoDesktopImport(api.Services.GetRequiredService<NintendoLibraryImport>());
+            var diagnostics = api.Services.GetRequiredService<IntegrationDiagnostics>();
+            var humbleImport = new HumbleDesktopImport(api.Services.GetRequiredService<HumbleLibraryImport>(), diagnostics);
             var window = new PhotinoWindow()
                 .SetTitle("Nimbi")
                 .SetUseOsDefaultSize(false)
@@ -59,17 +64,27 @@ internal static class Program
                         await gogSignIn.RunAsync(gogHost);
                     else if (message == "sign-in:playstation-native" && sender is PhotinoWindow playStationHost)
                         await playStationSignIn.RunAsync(playStationHost);
+                    else if (message == "sign-in:ubisoft-native" && sender is PhotinoWindow ubisoftHost)
+                        await ubisoftSignIn.RunAsync(ubisoftHost);
                     else if (message == "sign-in:nintendo-native" && sender is PhotinoWindow nintendoHost)
                         await nintendoImport.RunAsync(nintendoHost, api.Lifetime.ApplicationStopping);
+                    else if (message == "sign-in:humble-native" && sender is PhotinoWindow humbleHost)
+                        await humbleImport.RunAsync(humbleHost, api.Lifetime.ApplicationStopping);
+                    else if (message == "humble-session:forget" && sender is PhotinoWindow humbleSessionHost)
+                        await humbleImport.ForgetSessionAsync(humbleSessionHost, api.Lifetime.ApplicationStopping);
                     else if (message == "nintendo-session:forget" && sender is PhotinoWindow sessionHost)
                         await nintendoImport.ForgetSessionAsync(sessionHost, api.Lifetime.ApplicationStopping);
                     else if (message.StartsWith("nintendo-import:", StringComparison.Ordinal))
                         NintendoDesktopImport.UpdateWindow(message);
+                    else if (message == "integration-logs:open")
+                        OpenIntegrationLogs(diagnostics);
                     else
                         OpenProviderPage(message);
                 })
                 .Load($"{url}/?desktop=photino");
 
+            _ = nintendoImport.RunAtLaunchAsync(api.Lifetime.ApplicationStopping);
+            _ = humbleImport.RunAtLaunchAsync(api.Lifetime.ApplicationStopping);
             window.WaitForClose();
         }
         finally
@@ -78,6 +93,12 @@ internal static class Program
             await api.StopAsync(shutdown.Token);
             await api.DisposeAsync();
         }
+    }
+
+    private static void OpenIntegrationLogs(IntegrationDiagnostics diagnostics)
+    {
+        if (!Directory.Exists(diagnostics.DirectoryPath)) return;
+        using var finder = Process.Start(new ProcessStartInfo("/usr/bin/open") { ArgumentList = { diagnostics.DirectoryPath } });
     }
 
     private static void OpenProviderPage(string message)

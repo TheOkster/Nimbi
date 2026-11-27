@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.Text.Json;
 
 namespace Nimbi.Api.Models;
 
@@ -63,8 +64,8 @@ public sealed record GameCopy
     public int? CompletionPercent { get; init; }
     public int? AchievementsUnlocked { get; init; }
     public int? AchievementsTotal { get; init; }
-    public bool NintendoDlc { get; init; }
-    public bool NintendoUpgrade { get; init; }
+    public IReadOnlyDictionary<string, JsonElement> ProviderData { get; init; } =
+        new Dictionary<string, JsonElement>(StringComparer.Ordinal);
 }
 
 public sealed record Game
