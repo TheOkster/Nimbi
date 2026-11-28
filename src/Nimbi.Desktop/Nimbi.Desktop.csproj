@@ -15,6 +15,7 @@
     <PackageReference Include="Photino.NET" Version="4.0.16" />
     <Content Include="..\Nimbi.Api\Data\catalogs.defaults.json" Link="Data\catalogs.defaults.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="../../web/dist/native/NintendoPortalImport.js" LogicalName="NintendoPortalImport.js" />
+    <EmbeddedResource Include="../../web/dist/native/BattleNetLibraryImport.js" LogicalName="BattleNetLibraryImport.js" />
     <EmbeddedResource Include="../../web/dist/native/HumbleLibraryImport.js" LogicalName="HumbleLibraryImport.js" />
     <EmbeddedResource Include="../../web/dist/native/GogSignInDiagnostic.js" LogicalName="GogSignInDiagnostic.js" />
     <EmbeddedResource Include="../../web/dist/native/UbisoftSignIn.js" LogicalName="UbisoftSignIn.js" />

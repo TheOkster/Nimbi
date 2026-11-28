@@ -7,10 +7,11 @@ namespace Nimbi.Desktop.Mac;
 
 internal sealed class MacSignInWindow
 {
-    internal enum Provider { Epic, Gog, PlayStation, Nintendo, Ubisoft, Humble, Xbox }
+    internal enum Provider { Epic, Gog, PlayStation, Nintendo, Ubisoft, Humble, BattleNet, Xbox, Amazon }
     internal enum WindowAction { Show, Reload, Cancel }
 
     private const string NintendoHandler = "nimbiNintendoImport";
+    private const string BattleNetHandler = "nimbiBattleNetImport";
     private const string HumbleHandler = "nimbiHumbleImport";
     private const string GogHandler = "nimbiGogDiagnostic";
     private const string UbisoftHandler = "nimbiUbisoftSignIn";
@@ -26,6 +27,9 @@ internal sealed class MacSignInWindow
     private static bool _clearingNintendo;
     private static int _nintendoSessionRevision;
     private static IntPtr _nintendoStore;
+    private static bool _clearingBattleNet;
+    private static int _battleNetSessionRevision;
+    private static IntPtr _battleNetStore;
     private static bool _clearingHumble;
     private static int _humbleSessionRevision;
     private static IntPtr _humbleStore;
@@ -38,6 +42,8 @@ internal sealed class MacSignInWindow
     private Action<string?>? _result;
     private IntPtr _window, _browser, _controller, _delegate;
     private bool _nintendoBackgrounded;
+    private string? _battleNetScript;
+    private bool _battleNetReading;
 
     private MacSignInWindow(Provider provider, bool silent, string? oauthState, Action<string?> result,
         IntegrationDiagnostics.Attempt? diagnostics)
@@ -48,7 +54,7 @@ internal sealed class MacSignInWindow
         _result = result;
         _diagnostics = diagnostics;
         _messageHandler = provider == Provider.Ubisoft ? UbisoftHandler : provider == Provider.Nintendo ? NintendoHandler :
-            provider == Provider.Humble ? HumbleHandler :
+            provider == Provider.Humble ? HumbleHandler : provider == Provider.BattleNet ? BattleNetHandler :
             provider == Provider.Gog && Environment.GetEnvironmentVariable("NIMBI_GOG_TRACE") == "1" ? GogHandler : null;
     }
 
@@ -101,6 +107,61 @@ internal sealed class MacSignInWindow
                         {
                             diagnostics.Record("session-found");
                             Start(Provider.Humble, address, script, true, result, diagnostics);
+                        }
+                        else result("no-session");
+                    }
+                    catch (Exception error)
+                    {
+                        diagnostics.Record("session-check-failed", error.GetType().Name);
+                        LogCallbackFailure(error);
+                        result("unavailable");
+                    }
+                }, block => Tell(Send(store, "httpCookieStore"), "getAllCookies:", block));
+            }
+            catch (Exception error)
+            {
+                probing = false;
+                diagnostics.Record("session-check-failed", error.GetType().Name);
+                LogCallbackFailure(error);
+                result("unavailable");
+            }
+        });
+
+    public static void OpenBattleNet(string address, string script, IntegrationDiagnostics.Attempt diagnostics, Action<string?> result) =>
+        OnMain(() => Start(Provider.BattleNet, address, script, false, result, diagnostics));
+
+    public static void SyncBattleNet(string address, string script, IntegrationDiagnostics.Attempt diagnostics, Action<string?> result) =>
+        OnMain(() =>
+        {
+            var probing = true;
+            diagnostics.Record("session-check-started");
+            try
+            {
+                LoadFrameworks();
+                var store = BattleNetStore();
+                var revision = _battleNetSessionRevision;
+                After(TimeSpan.FromSeconds(10), () =>
+                {
+                    if (!probing) return;
+                    probing = false;
+                    diagnostics.Record("session-check-failed", "timed-out");
+                    result("unavailable");
+                });
+                WithBlock(cookies =>
+                {
+                    if (!probing) return;
+                    probing = false;
+                    try
+                    {
+                        if (_active is not null || _clearingBattleNet || revision != _battleNetSessionRevision)
+                        {
+                            result("superseded");
+                            return;
+                        }
+                        if (HasBattleNetCookies(cookies))
+                        {
+                            diagnostics.Record("session-found");
+                            Start(Provider.BattleNet, address, script, true, result, diagnostics);
                         }
                         else result("no-session");
                     }
@@ -206,6 +267,21 @@ internal sealed class MacSignInWindow
         return false;
     }
 
+    private static bool HasBattleNetCookies(IntPtr cookies)
+    {
+        var now = Send(Class("NSDate"), "date");
+        var count = (nuint)Send(cookies, "count");
+        for (nuint i = 0; i < count; i++)
+        {
+            var cookie = Send(cookies, "objectAtIndex:", (nint)i);
+            var domain = Text(Send(cookie, "domain"));
+            var expiry = Send(cookie, "expiresDate");
+            if (BattleNetHost(domain) &&
+                (expiry == 0 || Send(expiry, "compare:", now) > 0)) return true;
+        }
+        return false;
+    }
+
     public static void ForgetNintendo(Action<string?> result) => OnMain(() =>
     {
         _nintendoSessionRevision++;
@@ -302,6 +378,55 @@ internal sealed class MacSignInWindow
         }
     });
 
+    public static void ForgetBattleNet(Action<string?> result) => OnMain(() =>
+    {
+        _battleNetSessionRevision++;
+        if (_active is { _silent: true, _provider: Provider.BattleNet } background) background.Finish("superseded");
+        if (_active is { _provider: Provider.BattleNet } || _clearingBattleNet)
+        {
+            result(null);
+            return;
+        }
+        _clearingBattleNet = true;
+        void Complete(string? reply)
+        {
+            _clearingBattleNet = false;
+            result(reply);
+        }
+        try
+        {
+            LoadFrameworks();
+            var store = BattleNetStore();
+            var types = Send(Class("WKWebsiteDataStore"), "allWebsiteDataTypes");
+            if (OperatingSystem.IsMacOSVersionAtLeast(14))
+            {
+                var past = Send(Class("NSDate"), "distantPast");
+                WithBlock(() => Complete("cleared"),
+                    block => Tell(store, "removeDataOfTypes:modifiedSince:completionHandler:", types, past, block));
+            }
+            else
+            {
+                WithBlock(records =>
+                {
+                    var matches = Send(Class("NSMutableArray"), "array");
+                    var count = (nuint)Send(records, "count");
+                    for (nuint i = 0; i < count; i++)
+                    {
+                        var record = Send(records, "objectAtIndex:", (nint)i);
+                        if (BattleNetHost(Text(Send(record, "displayName")))) Tell(matches, "addObject:", record);
+                    }
+                    WithBlock(() => Complete("cleared"),
+                        block => Tell(store, "removeDataOfTypes:forDataRecords:completionHandler:", types, matches, block));
+                }, block => Tell(store, "fetchDataRecordsOfTypes:completionHandler:", types, block));
+            }
+        }
+        catch (Exception error)
+        {
+            LogCallbackFailure(error);
+            Complete(null);
+        }
+    });
+
     private static bool NintendoDomain(string? domain, bool includeNet)
     {
         if (domain is null) return false;
@@ -339,12 +464,25 @@ internal sealed class MacSignInWindow
         return Send(_humbleStore, "retain");
     }
 
+    private static IntPtr BattleNetStore()
+    {
+        if (_battleNetStore != 0) return _battleNetStore;
+        if (OperatingSystem.IsMacOSVersionAtLeast(14))
+        {
+            var id = Send(Alloc("NSUUID"), "initWithUUIDString:", String("6A041297-98A1-432B-9E03-3F25834BBF40"));
+            try { _battleNetStore = Send(Class("WKWebsiteDataStore"), "dataStoreForIdentifier:", id); }
+            finally { Release(id); }
+        }
+        else _battleNetStore = Send(Class("WKWebsiteDataStore"), "defaultDataStore");
+        return Send(_battleNetStore, "retain");
+    }
+
     private static void Start(Provider provider, string address, string? script, bool silent, Action<string?> result,
         IntegrationDiagnostics.Attempt? diagnostics = null)
     {
         if (_active is { _silent: true } background && !silent) background.Finish("superseded");
         if (_active is not null || (provider == Provider.Nintendo && _clearingNintendo) ||
-            (provider == Provider.Humble && _clearingHumble))
+            (provider == Provider.Humble && _clearingHumble) || (provider == Provider.BattleNet && _clearingBattleNet))
         {
             if (!silent) _active?.Show();
             diagnostics?.Record("browser-skipped", "another-window-active");
@@ -353,6 +491,7 @@ internal sealed class MacSignInWindow
         }
         if (provider == Provider.Nintendo && !silent) _nintendoSessionRevision++;
         if (provider == Provider.Humble && !silent) _humbleSessionRevision++;
+        if (provider == Provider.BattleNet && !silent) _battleNetSessionRevision++;
         var requiresState = provider is Provider.PlayStation or Provider.Xbox;
         var state = requiresState ? SingleQueryValue(new Uri(address), "state") : null;
         if (requiresState && string.IsNullOrEmpty(state))
@@ -376,6 +515,8 @@ internal sealed class MacSignInWindow
         _delegate = Send(DelegateClass.Value, "new");
         var isNintendo = _provider == Provider.Nintendo;
         var isHumble = _provider == Provider.Humble;
+        var isBattleNet = _provider == Provider.BattleNet;
+        if (isBattleNet) _battleNetScript = script;
         var frame = new Rect(0, 0, isNintendo ? 760 : 580, 700);
         _window = NewWindow(frame);
         SetFlag(_window, "setReleasedWhenClosed:", false);
@@ -383,7 +524,8 @@ internal sealed class MacSignInWindow
         {
             Provider.Nintendo => "Sign in to Nintendo", Provider.Gog => "Sign in to GOG",
             Provider.PlayStation => "Sign in to PlayStation Network", Provider.Ubisoft => "Sign in to Ubisoft",
-            Provider.Humble => "Sign in to Humble Bundle", Provider.Xbox => "Sign in to Xbox",
+            Provider.BattleNet => "Sign in to Battle.net", Provider.Humble => "Sign in to Humble Bundle", Provider.Xbox => "Sign in to Xbox",
+            Provider.Amazon => "Sign in to Amazon Games",
             _ => "Sign in to Epic Games"
         });
         Tell(_window, "setDelegate:", _delegate);
@@ -391,18 +533,21 @@ internal sealed class MacSignInWindow
         var configuration = New("WKWebViewConfiguration");
         try
         {
-            var store = isNintendo ? NintendoStore() : isHumble ? HumbleStore() : Send(Class("WKWebsiteDataStore"), "nonPersistentDataStore");
+            var store = isNintendo ? NintendoStore() : isHumble ? HumbleStore() : isBattleNet ? BattleNetStore() : Send(Class("WKWebsiteDataStore"), "nonPersistentDataStore");
             Tell(configuration, "setWebsiteDataStore:", store);
-            if (isNintendo && OperatingSystem.IsMacOSVersionAtLeast(14))
+            if ((isNintendo || isBattleNet) && OperatingSystem.IsMacOSVersionAtLeast(14))
                 Tell(Send(configuration, "preferences"), "setInactiveSchedulingPolicy:", 2); // WKInactiveSchedulingPolicyNone
             _controller = Send(Send(configuration, "userContentController"), "retain");
             if (_messageHandler is not null)
             {
                 Tell(_controller, "addScriptMessageHandler:name:", _delegate, String(_messageHandler));
-                var userScript = NewUserScript(isNintendo ? script! : isHumble ? script! : _provider == Provider.Ubisoft
-                    ? ReadScript("UbisoftSignIn.js") : GogScript.Value, isNintendo || isHumble);
-                try { Tell(_controller, "addUserScript:", userScript); }
-                finally { Release(userScript); }
+                if (!isBattleNet)
+                {
+                    var userScript = NewUserScript(isNintendo || isHumble ? script! : _provider == Provider.Ubisoft
+                        ? ReadScript("UbisoftSignIn.js") : GogScript.Value, isNintendo || isHumble);
+                    try { Tell(_controller, "addUserScript:", userScript); }
+                    finally { Release(userScript); }
+                }
             }
             _browser = NewBrowser(frame, configuration);
         }
@@ -414,7 +559,7 @@ internal sealed class MacSignInWindow
         Tell(_window, "setContentView:", _browser);
         _active = this;
         Tell(_window, "center");
-        if (!isNintendo) Show();
+        if (!isNintendo && !_silent) Show();
         var url = Send(Class("NSURL"), "URLWithString:", String(address));
         _diagnostics?.Record("browser-loading");
         Send(_browser, "loadRequest:", Send(Class("NSURLRequest"), "requestWithURL:", url));
@@ -458,6 +603,20 @@ internal sealed class MacSignInWindow
         SecureEndpoint(url, "accounts.nintendo.com", "/portal/vgcs") || SecureEndpoint(url, "accounts.nintendo.com", "/portal/vgcs/");
     private static bool IsHumbleLibrary(Uri? url) =>
         SecureEndpoint(url, "www.humblebundle.com", "/home/library") || SecureEndpoint(url, "www.humblebundle.com", "/home/library/");
+    private static bool IsBattleNetOverview(Uri? url) =>
+        SecureEndpoint(url, "account.battle.net", "/") || SecureEndpoint(url, "account.battle.net", "/overview") ||
+        SecureEndpoint(url, "account.battle.net", "/overview/");
+
+    private static bool BattleNetHost(string? host)
+    {
+        if (host is null) return false;
+        host = host.TrimStart('.');
+        return host.Equals("battle.net", StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith(".battle.net", StringComparison.OrdinalIgnoreCase) ||
+            host.Equals("blizzard.com", StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith(".blizzard.com", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static bool HumbleHost(string? host)
     {
         if (host is null) return false;
@@ -502,6 +661,22 @@ internal sealed class MacSignInWindow
             var index = IsKind(body, "NSNumber") ? (int)Send(body, "integerValue") : -1;
             if (index >= 0 && index < GogEvents.Length)
                 Console.Error.WriteLine($"Nimbi GOG diagnostic: {GogEvents[index]} ({(Flag(frame, "isMainFrame") ? "main" : "child")}).");
+            return;
+        }
+        if (name == BattleNetHandler)
+        {
+            var frameUrl = ToUri(Send(Send(frame, "request"), "URL"));
+            var topUrl = ToUri(Send(_browser, "URL"));
+            if (!_battleNetReading || !IsBattleNetOverview(frameUrl) || !IsBattleNetOverview(topUrl) ||
+                !Flag(frame, "isMainFrame") || !IsKind(body, "NSString") ||
+                Send(body, "length") > 8 * 1024 * 1024) return;
+            var reply = Text(body);
+            if (reply is "reading" or "games-read" or "classic-read")
+            {
+                _diagnostics?.Record(reply == "reading" ? "requests-started" : reply, status: reply == "reading" ? null : 200);
+                return;
+            }
+            if (reply is { Length: > 0 } && (reply.StartsWith('{') || reply.StartsWith("library-"))) Finish(reply);
             return;
         }
         if (name == HumbleHandler)
@@ -558,6 +733,18 @@ internal sealed class MacSignInWindow
     private void NavigationCommitted(IntPtr browser)
     {
         var url = ToUri(Send(browser, "URL"));
+        if (_provider == Provider.BattleNet)
+        {
+            if (IsBattleNetOverview(url)) _diagnostics?.Record("account-overview");
+            else if (url?.Host == "account.battle.net") _diagnostics?.Record("account-page", "other-path");
+            else
+            {
+                _diagnostics?.Record("sign-in-page");
+                if (_silent && url?.Host is "us.battle.net" or "eu.battle.net" or "kr.battle.net" or "tw.battle.net" or "login.battle.net")
+                    Finish("sign-in-required");
+            }
+            return;
+        }
         if (_provider == Provider.Humble)
         {
             if (url?.Host == "auth.humblebundle.com")
@@ -580,6 +767,12 @@ internal sealed class MacSignInWindow
     private void NavigationFinished(IntPtr browser)
     {
         var url = ToUri(Send(browser, "URL"));
+        if (_provider == Provider.BattleNet)
+        {
+            if (IsBattleNetOverview(url) && !_battleNetReading && _battleNetScript is { } script)
+                StartBattleNetRead(browser, script);
+            return;
+        }
         if (_provider == Provider.Nintendo)
         {
             if (IsNintendoPortal(url)) Title("Waiting for Nintendo’s card list");
@@ -604,12 +797,29 @@ internal sealed class MacSignInWindow
             String("document.body?.textContent"), 0, Send(Class("WKContentWorld"), "defaultClientWorld"), block));
     }
 
+    private void StartBattleNetRead(IntPtr browser, string script)
+    {
+        _battleNetReading = true;
+        Title("Reading Battle.net library");
+        _diagnostics?.Record("library-script-started");
+        WithBlock((_, error) =>
+        {
+            if (ReferenceEquals(_active, this) && error != 0) Finish("library-script-failed");
+        }, block => Tell(browser, "evaluateJavaScript:completionHandler:", String(script), block));
+        var pending = new WeakReference<MacSignInWindow>(this);
+        After(TimeSpan.FromSeconds(45), () =>
+        {
+            if (pending.TryGetTarget(out var session) && ReferenceEquals(_active, session))
+                session.Finish("library-timeout");
+        });
+    }
+
     private void NavigationFailed(IntPtr error)
     {
         var code = Send(error, "code");
         if (code == -999) return; // NSURLErrorCancelled
         _diagnostics?.Record("browser-navigation-failed", "webkit", status: (int)code);
-        if (_silent || _provider == Provider.Humble) { Finish("unavailable"); return; }
+        if (_silent || _provider == Provider.Humble || _provider == Provider.BattleNet) { Finish("unavailable"); return; }
         if (_provider == Provider.Xbox) { Finish(""); return; }
         var domain = Text(Send(error, "domain"));
         if (_provider == Provider.Nintendo && domain == "NSURLErrorDomain")
@@ -624,7 +834,7 @@ internal sealed class MacSignInWindow
     private void WebProcessTerminated()
     {
         _diagnostics?.Record("browser-process-terminated");
-        if (_silent || _provider == Provider.Humble) Finish("unavailable");
+        if (_silent || _provider == Provider.Humble || _provider == Provider.BattleNet) Finish("unavailable");
         else if (_provider == Provider.Xbox) Finish("");
     }
 
@@ -635,6 +845,11 @@ internal sealed class MacSignInWindow
         if (_messageHandler == GogHandler && (Text(Send(request, "HTTPMethod")) == "POST" || Send(action, "navigationType") == 1))
             Console.Error.WriteLine("Nimbi GOG diagnostic: WebKit saw a form or POST navigation.");
         var target = Send(action, "targetFrame");
+        if (_provider == Provider.Amazon &&
+            (Flag(target, "isMainFrame") || (target == 0 && Flag(Send(action, "sourceFrame"), "isMainFrame"))) &&
+            SecureEndpoint(url, "www.amazon.com", "/") &&
+            SingleQueryValue(url!, "openid.oa2.authorization_code") is { Length: > 0 and <= 4096 } amazonCode)
+            return (false, amazonCode);
         var mainFrame = Flag(target, "isMainFrame") || (target == 0 && Flag(Send(action, "sourceFrame"), "isMainFrame"));
         if (_provider == Provider.Xbox && mainFrame &&
             SecureEndpoint(url, "login.live.com", "/oauth20_desktop.srf"))

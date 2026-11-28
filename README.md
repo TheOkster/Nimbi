@@ -113,6 +113,10 @@ On macOS, Nimbi saves the refresh token in Keychain. **Sign in with NPSSO** lets
 
 In **Settings → Xbox**, sign in with the Microsoft account used for Xbox. Nimbi imports games in your Xbox play history and syncs playtime. When Xbox reports multiple console generations, Nimbi shows the ones with release records in the matched IGDB entry. Without release data, it shows the oldest reported console. PC stays listed whenever Xbox reports it. Manual platform edits take precedence. Select **Sync library** to refresh Xbox device tags. Games with no confirmed Microsoft Store purchase remain Unspecified for format. Xbox and IGDB metadata logs are available through **Open integration logs** in Xbox settings at `~/Library/Application Support/Nimbi/logs/integrations.jsonl` (under `NIMBI_DATA_DIR/logs` if configured).
 
+## Amazon Games
+
+In **Settings → Amazon Games**, sign in to Amazon in the desktop window. Nimbi reads the account's Amazon Games App entitlements and imports PC games. Use **Sync library** to refresh the list. Nimbi stores the reusable session in macOS Keychain. Disconnect removes the stored session while keeping imported games. Amazon integration logs are available through **Open integration logs** in Amazon settings at `~/Library/Application Support/Nimbi/logs/integrations.jsonl` (under `NIMBI_DATA_DIR/logs` if configured).
+
 ## Steam
 
 Use **Settings → Steam → Download metadata** for games that have a Steam copy. For other games, open the game and paste a Steam store link or App ID under **Metadata Sources**, then select **Download Steam metadata**. This uses the public Steam Store catalog without account credentials or an API key. Steam fills in missing descriptions, release dates, credits, genres, and screenshots, and keeps existing artwork choices.
@@ -152,3 +156,7 @@ DELETE /api/sources/steam
 ```
 
 New catalog rows show up in library facets immediately. Built-in ids stay stable; custom ids are slugs of the label.
+
+## Battle.net
+
+In **Settings → Battle.net**, sign in to import games reported by your Battle.net account. Nimbi refreshes the account library on launch while the saved macOS WebKit session remains valid. Select **Sync library** to refresh, or reconnect if the session expires. Disconnect clears the session and keeps imported games. Battle.net integration logs are available through **Open integration logs** at `~/Library/Application Support/Nimbi/logs/integrations.jsonl` (under `NIMBI_DATA_DIR/logs` if configured).

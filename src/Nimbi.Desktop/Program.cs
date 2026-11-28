@@ -8,6 +8,7 @@ using Nimbi.Api.Sources;
 using Nimbi.Api.Sources.Epic;
 using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.Humble;
+using Nimbi.Api.Sources.BattleNet;
 using Nimbi.Api.Sources.Nintendo;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Xbox;
@@ -45,13 +46,15 @@ internal static class Program
         await api.StartAsync();
         try
         {
-            var epicSignIn = new EpicDesktopSignIn(url);
-            var gogSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Gog);
-            var playStationSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.PlayStation);
-            var ubisoftSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Ubisoft);
-            var xboxSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Xbox);
+            var epicSignIn = new StoreDesktopSignIn(url);
+            var gogSignIn = new StoreDesktopSignIn(url, StoreDesktopSignIn.Provider.Gog);
+            var playStationSignIn = new StoreDesktopSignIn(url, StoreDesktopSignIn.Provider.PlayStation);
+            var ubisoftSignIn = new StoreDesktopSignIn(url, StoreDesktopSignIn.Provider.Ubisoft);
+            var xboxSignIn = new StoreDesktopSignIn(url, StoreDesktopSignIn.Provider.Xbox);
+            var amazonSignIn = new StoreDesktopSignIn(url, StoreDesktopSignIn.Provider.Amazon);
             var nintendoImport = new NintendoDesktopImport(api.Services.GetRequiredService<NintendoLibraryImport>());
             var diagnostics = api.Services.GetRequiredService<IntegrationDiagnostics>();
+            var battleNetImport = new BattleNetDesktopImport(api.Services.GetRequiredService<BattleNetLibraryImport>(), diagnostics);
             var humbleImport = new HumbleDesktopImport(api.Services.GetRequiredService<HumbleLibraryImport>(), diagnostics);
             var window = new PhotinoWindow()
                 .SetTitle("Nimbi")
@@ -70,8 +73,14 @@ internal static class Program
                         await ubisoftSignIn.RunAsync(ubisoftHost);
                     else if (message == "sign-in:xbox-native" && sender is PhotinoWindow xboxHost)
                         await xboxSignIn.RunAsync(xboxHost);
+                    else if (message == "sign-in:amazon-native" && sender is PhotinoWindow amazonHost)
+                        await amazonSignIn.RunAsync(amazonHost);
                     else if (message == "sign-in:nintendo-native" && sender is PhotinoWindow nintendoHost)
                         await nintendoImport.RunAsync(nintendoHost, api.Lifetime.ApplicationStopping);
+                    else if (message == "sign-in:battlenet-native" && sender is PhotinoWindow battleNetHost)
+                        await battleNetImport.RunAsync(battleNetHost, api.Lifetime.ApplicationStopping);
+                    else if (message == "battlenet-session:forget" && sender is PhotinoWindow battleNetSessionHost)
+                        await battleNetImport.ForgetSessionAsync(battleNetSessionHost, api.Lifetime.ApplicationStopping);
                     else if (message == "sign-in:humble-native" && sender is PhotinoWindow humbleHost)
                         await humbleImport.RunAsync(humbleHost, api.Lifetime.ApplicationStopping);
                     else if (message == "humble-session:forget" && sender is PhotinoWindow humbleSessionHost)
@@ -88,6 +97,7 @@ internal static class Program
                 .Load($"{url}/?desktop=photino");
 
             _ = nintendoImport.RunAtLaunchAsync(api.Lifetime.ApplicationStopping);
+            _ = battleNetImport.RunAtLaunchAsync(api.Lifetime.ApplicationStopping);
             _ = humbleImport.RunAtLaunchAsync(api.Lifetime.ApplicationStopping);
             window.WaitForClose();
         }

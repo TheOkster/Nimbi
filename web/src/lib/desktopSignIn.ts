@@ -52,6 +52,10 @@ export function forgetNintendoSignIn(): Promise<{ error?: string }> {
   return requestDesktopResult("nintendo-session:forget", "nintendo-session-forgotten");
 }
 
+export function forgetBattleNetSignIn(): Promise<{ error?: string }> {
+  return requestDesktopResult("battlenet-session:forget", "battlenet-session-forgotten");
+}
+
 export function forgetHumbleSignIn(): Promise<{ error?: string }> {
   return requestDesktopResult("humble-session:forget", "humble-session-forgotten");
 }

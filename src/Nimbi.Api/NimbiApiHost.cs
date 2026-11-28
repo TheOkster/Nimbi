@@ -13,7 +13,9 @@ using Nimbi.Api.Sources.Nintendo;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Steam;
 using Nimbi.Api.Sources.Humble;
+using Nimbi.Api.Sources.BattleNet;
 using Nimbi.Api.Sources.Xbox;
+using Nimbi.Api.Sources.Amazon;
 
 namespace Nimbi.Api;
 
@@ -82,6 +84,11 @@ builder.Services.AddHttpClient("SteamGridDB", client =>
 builder.Services.AddSingleton<SteamGridDbClient>();
 builder.Services.AddSingleton<ProviderCredentials>();
 builder.Services.AddSingleton<SqliteArtworkStore>();
+builder.Services.AddSingleton(services => new BattleNetLibraryImport(
+    services.GetRequiredService<SqliteGameRepository>(),
+    services.GetRequiredService<SqliteStoreConnections>(),
+    services.GetRequiredService<IgdbAutoEnrichment>(),
+    services.GetRequiredService<LibraryUpdates>()));
 builder.Services.AddSingleton(services => new HumbleLibraryImport(
     services.GetRequiredService<SqliteGameRepository>(),
     services.GetRequiredService<SqliteStoreConnections>(),
@@ -147,6 +154,9 @@ builder.Services.AddHttpClient<PlayStationClient>(client => client.Timeout = Tim
 builder.Services.AddHttpClient<XboxClient>(client => client.Timeout = TimeSpan.FromSeconds(30))
     .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHttpClient<AmazonClient>(client => client.Timeout = TimeSpan.FromSeconds(30))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<SqliteStoreConnections>();
 builder.Services.AddSingleton<StoreConnectionService<EpicClient>>();
 builder.Services.AddSingleton<StoreConnectionService<EaClient>>();
@@ -154,6 +164,7 @@ builder.Services.AddSingleton<StoreConnectionService<UbisoftClient>>();
 builder.Services.AddSingleton<StoreConnectionService<GogClient>>();
 builder.Services.AddSingleton<StoreConnectionService<PlayStationClient>>();
 builder.Services.AddSingleton<StoreConnectionService<XboxClient>>();
+builder.Services.AddSingleton<StoreConnectionService<AmazonClient>>();
 builder.Services.AddSingleton<GogActivityQueue>();
 builder.Services.AddHostedService<GogActivityWorker>();
 builder.Services.AddSingleton<SteamConnector>();
@@ -187,6 +198,7 @@ app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
 
 app.MapLibraryEdits();
 app.MapHumbleAccount();
+app.MapBattleNetAccount();
 app.MapProviderCapabilities(hostOptions?.StaticFilesPath is not null);
 app.MapIgdb();
 app.MapSteamMetadata();
@@ -196,6 +208,7 @@ app.MapStoreAccount<UbisoftClient>("ubisoft");
 app.MapStoreAccount<GogClient>("gog");
 app.MapStoreAccount<PlayStationClient>("playstation");
 app.MapStoreAccount<XboxClient>("xbox");
+app.MapStoreAccount<AmazonClient>("amazon");
 app.MapGet("/api/library/revision", (GogActivityQueue queue, LibraryUpdates updates, HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";

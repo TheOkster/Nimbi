@@ -5,14 +5,15 @@ using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Ubisoft;
 using Nimbi.Api.Sources.Xbox;
+using Nimbi.Api.Sources.Amazon;
 using Nimbi.Desktop.Mac;
 using Photino.NET;
 
 namespace Nimbi.Desktop;
 
-internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provider provider = EpicDesktopSignIn.Provider.Epic)
+internal sealed class StoreDesktopSignIn(string localUrl, StoreDesktopSignIn.Provider provider = StoreDesktopSignIn.Provider.Epic)
 {
-    internal enum Provider { Epic, Gog, PlayStation, Ubisoft, Xbox }
+    internal enum Provider { Epic, Gog, PlayStation, Ubisoft, Xbox, Amazon }
 
     private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false })
         { Timeout = TimeSpan.FromMinutes(5) };
@@ -21,12 +22,14 @@ internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provi
 
     public async Task RunAsync(PhotinoWindow window)
     {
+        var amazon = provider == Provider.Amazon ? AmazonSignIn.Create() : null;
         var (id, name, address) = provider switch
         {
             Provider.Gog => ("gog", "GOG", GogSignIn.Url),
             Provider.PlayStation => ("playstation", "PlayStation Network", PlayStationSignIn.AuthorizationUrl(Guid.NewGuid().ToString("N"))),
             Provider.Ubisoft => ("ubisoft", "Ubisoft Connect", UbisoftSignIn.Url),
             Provider.Xbox => ("xbox", "Xbox", XboxSignIn.Url + "&state=" + Guid.NewGuid().ToString("N")),
+            Provider.Amazon => ("amazon", "Amazon Games", amazon!.Url),
             _ => ("epic", "Epic", EpicSignIn.Url)
         };
         var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -46,6 +49,7 @@ internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provi
                 Provider.PlayStation => MacSignInWindow.Provider.PlayStation,
                 Provider.Ubisoft => MacSignInWindow.Provider.Ubisoft,
                 Provider.Xbox => MacSignInWindow.Provider.Xbox,
+                Provider.Amazon => MacSignInWindow.Provider.Amazon,
                 _ => MacSignInWindow.Provider.Epic
             };
             MacSignInWindow.Open(nativeProvider, address, code => pending.TrySetResult(code));
@@ -60,6 +64,8 @@ internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provi
             }
             else
             {
+                if (amazon is not null)
+                    code = JsonSerializer.Serialize(new { Code = code, amazon.Verifier, amazon.Serial, amazon.ClientId });
                 using var response = await Http.PostAsJsonAsync(
                     $"{localUrl}/api/sources/{id}/connect", new { code });
                 result = response.IsSuccessStatusCode

@@ -12,7 +12,7 @@
   ],
   "sources": [
     { "id": "nintendo", "label": "Nintendo", "shortLabel": "NIN", "iconUrl": null, "sortOrder": 0 },
-    { "id": "steam", "label": "Steam", "shortLabel": "ST", "iconUrl": null, "sortOrder": 1 },
+    { "id": "steam", "label": "Steam", "shortLabel": "STM", "iconUrl": null, "sortOrder": 1 },
     { "id": "playstation", "label": "PlayStation", "shortLabel": "PS", "iconUrl": null, "sortOrder": 2 },
     { "id": "xbox", "label": "Xbox", "shortLabel": "XB", "iconUrl": null, "sortOrder": 3 },
     { "id": "gog", "label": "GOG", "shortLabel": "GOG", "iconUrl": null, "sortOrder": 4 },
@@ -20,7 +20,9 @@
     { "id": "manual", "label": "Manual", "shortLabel": "MAN", "iconUrl": null, "sortOrder": 6 },
     { "id": "ea", "label": "EA app", "shortLabel": "EA", "iconUrl": null, "sortOrder": 7 },
     { "id": "ubisoft", "label": "Ubisoft Connect", "shortLabel": "UBI", "iconUrl": null, "sortOrder": 8 },
-    { "id": "humble", "label": "Humble Bundle", "shortLabel": "HB", "iconUrl": null, "sortOrder": 9 }
+    { "id": "humble", "label": "Humble Bundle", "shortLabel": "HB", "iconUrl": null, "sortOrder": 9 },
+    { "id": "battlenet", "label": "Battle.net", "shortLabel": "B.NET", "iconUrl": null, "sortOrder": 11 },
+    { "id": "amazon", "label": "Amazon Games", "shortLabel": "AMZN", "iconUrl": null, "sortOrder": 10 }
   ],
   "storefronts": [
     { "id": "nintendo-eshop", "label": "eShop", "shortLabel": "eShop", "iconUrl": null, "sortOrder": 0 },
@@ -33,7 +35,9 @@
     { "id": "unknown-storefront", "label": "Unknown storefront", "shortLabel": "?", "iconUrl": null, "sortOrder": 7 },
     { "id": "ea", "label": "EA app", "shortLabel": "EA", "iconUrl": null, "sortOrder": 8 },
     { "id": "ubisoft-connect", "label": "Ubisoft Connect", "shortLabel": "UBI", "iconUrl": null, "sortOrder": 9 },
-    { "id": "humble", "label": "Humble Bundle", "shortLabel": "HB", "iconUrl": null, "sortOrder": 10 }
+    { "id": "humble", "label": "Humble Bundle", "shortLabel": "HB", "iconUrl": null, "sortOrder": 10 },
+    { "id": "battle-net", "label": "Battle.net", "shortLabel": "B.NET", "iconUrl": null, "sortOrder": 12 },
+    { "id": "amazon-games", "label": "Amazon Games", "shortLabel": "AMZ", "iconUrl": null, "sortOrder": 11 }
   ],
   "statuses": [
     { "id": "playing", "label": "Playing", "accent": "#52E891", "sortOrder": 0 },
