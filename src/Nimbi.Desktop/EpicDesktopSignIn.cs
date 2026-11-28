@@ -4,6 +4,7 @@ using Nimbi.Api.Sources.Epic;
 using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Ubisoft;
+using Nimbi.Api.Sources.Xbox;
 using Nimbi.Desktop.Mac;
 using Photino.NET;
 
@@ -11,7 +12,7 @@ namespace Nimbi.Desktop;
 
 internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provider provider = EpicDesktopSignIn.Provider.Epic)
 {
-    internal enum Provider { Epic, Gog, PlayStation, Ubisoft }
+    internal enum Provider { Epic, Gog, PlayStation, Ubisoft, Xbox }
 
     private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false })
         { Timeout = TimeSpan.FromMinutes(5) };
@@ -20,17 +21,23 @@ internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provi
 
     public async Task RunAsync(PhotinoWindow window)
     {
-        var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (Interlocked.CompareExchange(ref _pending, pending, null) is not null) return;
-
-        SignInResult result;
         var (id, name, address) = provider switch
         {
             Provider.Gog => ("gog", "GOG", GogSignIn.Url),
             Provider.PlayStation => ("playstation", "PlayStation Network", PlayStationSignIn.AuthorizationUrl(Guid.NewGuid().ToString("N"))),
             Provider.Ubisoft => ("ubisoft", "Ubisoft Connect", UbisoftSignIn.Url),
+            Provider.Xbox => ("xbox", "Xbox", XboxSignIn.Url + "&state=" + Guid.NewGuid().ToString("N")),
             _ => ("epic", "Epic", EpicSignIn.Url)
         };
+        var pending = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _pending, pending, null) is not null)
+        {
+            window.SendWebMessage(JsonSerializer.Serialize(
+                new SignInResult(Error: "Another sign-in is already in progress.", Type: $"{id}-sign-in"), Json));
+            return;
+        }
+
+        SignInResult result;
         try
         {
             var nativeProvider = provider switch
@@ -38,6 +45,7 @@ internal sealed class EpicDesktopSignIn(string localUrl, EpicDesktopSignIn.Provi
                 Provider.Gog => MacSignInWindow.Provider.Gog,
                 Provider.PlayStation => MacSignInWindow.Provider.PlayStation,
                 Provider.Ubisoft => MacSignInWindow.Provider.Ubisoft,
+                Provider.Xbox => MacSignInWindow.Provider.Xbox,
                 _ => MacSignInWindow.Provider.Epic
             };
             MacSignInWindow.Open(nativeProvider, address, code => pending.TrySetResult(code));

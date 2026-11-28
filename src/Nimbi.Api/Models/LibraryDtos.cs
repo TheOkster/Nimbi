@@ -16,7 +16,7 @@ public sealed record AchievementProgress(int Unlocked, int Total);
 
 public sealed record CreateManualGame(string Title, string PlatformId, string StorefrontId, CopyFormat? Format, string? CoverUrl);
 public sealed record EditGameDetails(string StatusId, string? Category, IReadOnlyList<string>? Tags,
-    Guid? CopyId, string PlatformId, string StorefrontId, CopyFormat? Format);
+    Guid? CopyId, string? PlatformId, string StorefrontId, CopyFormat? Format, IReadOnlyList<string>? PlatformIds = null);
 public sealed record EditGamePersonal(string? Notes, int? Rating);
 public sealed record CategorizeGames(IReadOnlyList<Guid> GameIds, string? Category);
 
@@ -25,6 +25,7 @@ public sealed record GameCopyDto(
     CatalogItem Source,
     string? ExternalId,
     PlatformCatalogItem Platform,
+    IReadOnlyList<PlatformCatalogItem> Platforms,
     CatalogItem Storefront,
     CopyFormat? Format,
     long PlaytimeSeconds,

@@ -10,6 +10,7 @@ using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.Humble;
 using Nimbi.Api.Sources.Nintendo;
 using Nimbi.Api.Sources.PlayStation;
+using Nimbi.Api.Sources.Xbox;
 using Photino.NET;
 
 namespace Nimbi.Desktop;
@@ -48,6 +49,7 @@ internal static class Program
             var gogSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Gog);
             var playStationSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.PlayStation);
             var ubisoftSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Ubisoft);
+            var xboxSignIn = new EpicDesktopSignIn(url, EpicDesktopSignIn.Provider.Xbox);
             var nintendoImport = new NintendoDesktopImport(api.Services.GetRequiredService<NintendoLibraryImport>());
             var diagnostics = api.Services.GetRequiredService<IntegrationDiagnostics>();
             var humbleImport = new HumbleDesktopImport(api.Services.GetRequiredService<HumbleLibraryImport>(), diagnostics);
@@ -66,6 +68,8 @@ internal static class Program
                         await playStationSignIn.RunAsync(playStationHost);
                     else if (message == "sign-in:ubisoft-native" && sender is PhotinoWindow ubisoftHost)
                         await ubisoftSignIn.RunAsync(ubisoftHost);
+                    else if (message == "sign-in:xbox-native" && sender is PhotinoWindow xboxHost)
+                        await xboxSignIn.RunAsync(xboxHost);
                     else if (message == "sign-in:nintendo-native" && sender is PhotinoWindow nintendoHost)
                         await nintendoImport.RunAsync(nintendoHost, api.Lifetime.ApplicationStopping);
                     else if (message == "sign-in:humble-native" && sender is PhotinoWindow humbleHost)
@@ -110,6 +114,7 @@ internal static class Program
             "sign-in:epic" => EpicSignIn.Url,
             "sign-in:gog" => GogSignIn.Url,
             "sign-in:playstation" => PlayStationSignIn.AccountPage,
+            "sign-in:xbox" => XboxSignIn.Url,
             "sign-in:playstation-token" => PlayStationSignIn.NpssoPage,
             _ => null
         };

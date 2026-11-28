@@ -4,6 +4,7 @@ const storeAccounts = {
   epic: { activityLabel: "Sync Epic achievements", codeLabel: "Paste the authorization code from Epic" },
   gog: { activityLabel: "Sync GOG activity", codeLabel: "Paste the URL from your browser after signing in" },
   playstation: { activityLabel: "Sync PlayStation trophies", codeLabel: "Paste the NPSSO value or JSON from Sony" },
+  xbox: { activityLabel: "Sync Xbox playtime", codeLabel: "Paste the Microsoft sign-in code or callback URL" },
   humble: { activityLabel: "Sync Humble DRM-free releases", codeLabel: "Humble sign-in uses the macOS window" },
 } as const;
 

@@ -7,7 +7,7 @@ namespace Nimbi.Desktop.Mac;
 
 internal sealed class MacSignInWindow
 {
-    internal enum Provider { Epic, Gog, PlayStation, Nintendo, Ubisoft, Humble }
+    internal enum Provider { Epic, Gog, PlayStation, Nintendo, Ubisoft, Humble, Xbox }
     internal enum WindowAction { Show, Reload, Cancel }
 
     private const string NintendoHandler = "nimbiNintendoImport";
@@ -32,19 +32,19 @@ internal sealed class MacSignInWindow
 
     private readonly Provider _provider;
     private readonly bool _silent;
-    private readonly string? _playStationState;
+    private readonly string? _oauthState;
     private readonly string? _messageHandler;
     private readonly IntegrationDiagnostics.Attempt? _diagnostics;
     private Action<string?>? _result;
     private IntPtr _window, _browser, _controller, _delegate;
     private bool _nintendoBackgrounded;
 
-    private MacSignInWindow(Provider provider, bool silent, string? playStationState, Action<string?> result,
+    private MacSignInWindow(Provider provider, bool silent, string? oauthState, Action<string?> result,
         IntegrationDiagnostics.Attempt? diagnostics)
     {
         _provider = provider;
         _silent = silent;
-        _playStationState = playStationState;
+        _oauthState = oauthState;
         _result = result;
         _diagnostics = diagnostics;
         _messageHandler = provider == Provider.Ubisoft ? UbisoftHandler : provider == Provider.Nintendo ? NintendoHandler :
@@ -353,8 +353,9 @@ internal sealed class MacSignInWindow
         }
         if (provider == Provider.Nintendo && !silent) _nintendoSessionRevision++;
         if (provider == Provider.Humble && !silent) _humbleSessionRevision++;
-        var state = provider == Provider.PlayStation ? SingleQueryValue(new Uri(address), "state") : null;
-        if (provider == Provider.PlayStation && string.IsNullOrEmpty(state))
+        var requiresState = provider is Provider.PlayStation or Provider.Xbox;
+        var state = requiresState ? SingleQueryValue(new Uri(address), "state") : null;
+        if (requiresState && string.IsNullOrEmpty(state))
         {
             result("");
             return;
@@ -382,7 +383,8 @@ internal sealed class MacSignInWindow
         {
             Provider.Nintendo => "Sign in to Nintendo", Provider.Gog => "Sign in to GOG",
             Provider.PlayStation => "Sign in to PlayStation Network", Provider.Ubisoft => "Sign in to Ubisoft",
-            Provider.Humble => "Sign in to Humble Bundle", _ => "Sign in to Epic Games"
+            Provider.Humble => "Sign in to Humble Bundle", Provider.Xbox => "Sign in to Xbox",
+            _ => "Sign in to Epic Games"
         });
         Tell(_window, "setDelegate:", _delegate);
 
@@ -608,6 +610,7 @@ internal sealed class MacSignInWindow
         if (code == -999) return; // NSURLErrorCancelled
         _diagnostics?.Record("browser-navigation-failed", "webkit", status: (int)code);
         if (_silent || _provider == Provider.Humble) { Finish("unavailable"); return; }
+        if (_provider == Provider.Xbox) { Finish(""); return; }
         var domain = Text(Send(error, "domain"));
         if (_provider == Provider.Nintendo && domain == "NSURLErrorDomain")
         {
@@ -622,6 +625,7 @@ internal sealed class MacSignInWindow
     {
         _diagnostics?.Record("browser-process-terminated");
         if (_silent || _provider == Provider.Humble) Finish("unavailable");
+        else if (_provider == Provider.Xbox) Finish("");
     }
 
     private (bool Allow, string? Result) NavigationPolicy(IntPtr action)
@@ -631,12 +635,19 @@ internal sealed class MacSignInWindow
         if (_messageHandler == GogHandler && (Text(Send(request, "HTTPMethod")) == "POST" || Send(action, "navigationType") == 1))
             Console.Error.WriteLine("Nimbi GOG diagnostic: WebKit saw a form or POST navigation.");
         var target = Send(action, "targetFrame");
-        if (_playStationState is not null &&
-            (Flag(target, "isMainFrame") || (target == 0 && Flag(Send(action, "sourceFrame"), "isMainFrame"))) &&
+        var mainFrame = Flag(target, "isMainFrame") || (target == 0 && Flag(Send(action, "sourceFrame"), "isMainFrame"));
+        if (_provider == Provider.Xbox && mainFrame &&
+            SecureEndpoint(url, "login.live.com", "/oauth20_desktop.srf"))
+        {
+            var valid = SingleQueryValue(url!, "state") == _oauthState &&
+                !string.IsNullOrEmpty(SingleQueryValue(url!, "code"));
+            return (false, valid ? url!.OriginalString : "");
+        }
+        if (_provider == Provider.PlayStation && _oauthState is not null && mainFrame &&
             url?.Scheme == "com.scee.psxandroid.scecompcall")
         {
             var valid = url.Host == "redirect" && url.UserInfo.Length == 0 && url.IsDefaultPort &&
-                url.AbsolutePath is "" or "/" && SingleQueryValue(url, "state") == _playStationState &&
+                url.AbsolutePath is "" or "/" && SingleQueryValue(url, "state") == _oauthState &&
                 !string.IsNullOrEmpty(SingleQueryValue(url, "code"));
             return (false, valid ? url.OriginalString : "");
         }

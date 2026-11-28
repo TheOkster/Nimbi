@@ -1,5 +1,5 @@
-using System.Text.Json.Serialization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Nimbi.Api.Models;
 
@@ -25,7 +25,8 @@ public sealed record GameMetadata(
     long? PlaytimeTwoWeeksSeconds,
     uint? SteamAppId = null,
     uint? SteamMetadataAppId = null,
-    DateTimeOffset? IgdbAutoLookupAt = null);
+    DateTimeOffset? IgdbAutoLookupAt = null,
+    IReadOnlyList<string>? IgdbXboxReleasePlatforms = null);
 
 public sealed record GameMetadataPatch(string? Description, DateOnly? ReleaseDate,
     Artwork Artwork, IReadOnlyList<string> Artworks, IReadOnlyList<string> Screenshots,
@@ -52,6 +53,28 @@ public sealed record CopyAchievement(
 
 public sealed record GameCopy
 {
+    internal const string SupportedPlatformIdsKey = "supportedPlatformIds";
+    internal const string UserPlatformIdsKey = "userPlatformIds";
+    internal bool HasUserPlatforms => ReadPlatformIds(UserPlatformIdsKey) is { Length: > 0 };
+
+    public IReadOnlyList<string> GetReleasePlatformIds(IReadOnlyList<string>? releasePlatforms) =>
+        Sources.Xbox.XboxPlatforms.GetReleasePlatformIds(this, releasePlatforms);
+
+    public IReadOnlyList<string> GetPlatformIds()
+    {
+        if (ReadPlatformIds(UserPlatformIdsKey) is { Length: > 0 } selected) return selected;
+        return Sources.Xbox.XboxPlatforms.GetReportedPlatformIds(this);
+    }
+
+    internal string[]? ReadPlatformIds(string key)
+    {
+        if (!ProviderData.TryGetValue(key, out var platforms) || platforms.ValueKind != JsonValueKind.Array)
+            return null;
+        return platforms.EnumerateArray().Where(platform => platform.ValueKind == JsonValueKind.String)
+            .Select(platform => platform.GetString()).OfType<string>().Where(id => id.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public required Guid Id { get; init; }
     public required string SourceId { get; init; }
     public string? ExternalId { get; init; }

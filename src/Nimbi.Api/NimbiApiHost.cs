@@ -13,6 +13,7 @@ using Nimbi.Api.Sources.Nintendo;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Steam;
 using Nimbi.Api.Sources.Humble;
+using Nimbi.Api.Sources.Xbox;
 
 namespace Nimbi.Api;
 
@@ -143,12 +144,16 @@ builder.Services.AddHttpClient<GogClient>(client => client.Timeout = TimeSpan.Fr
 builder.Services.AddHttpClient<PlayStationClient>(client => client.Timeout = TimeSpan.FromSeconds(25))
     .RemoveAllLoggers()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+builder.Services.AddHttpClient<XboxClient>(client => client.Timeout = TimeSpan.FromSeconds(30))
+    .RemoveAllLoggers()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 builder.Services.AddSingleton<SqliteStoreConnections>();
 builder.Services.AddSingleton<StoreConnectionService<EpicClient>>();
 builder.Services.AddSingleton<StoreConnectionService<EaClient>>();
 builder.Services.AddSingleton<StoreConnectionService<UbisoftClient>>();
 builder.Services.AddSingleton<StoreConnectionService<GogClient>>();
 builder.Services.AddSingleton<StoreConnectionService<PlayStationClient>>();
+builder.Services.AddSingleton<StoreConnectionService<XboxClient>>();
 builder.Services.AddSingleton<GogActivityQueue>();
 builder.Services.AddHostedService<GogActivityWorker>();
 builder.Services.AddSingleton<SteamConnector>();
@@ -190,6 +195,7 @@ app.MapStoreAccount<EaClient>("ea");
 app.MapStoreAccount<UbisoftClient>("ubisoft");
 app.MapStoreAccount<GogClient>("gog");
 app.MapStoreAccount<PlayStationClient>("playstation");
+app.MapStoreAccount<XboxClient>("xbox");
 app.MapGet("/api/library/revision", (GogActivityQueue queue, LibraryUpdates updates, HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";

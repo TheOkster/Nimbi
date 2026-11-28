@@ -28,8 +28,8 @@ export function libraryStatus(catalog: LibraryCatalog, id: string) {
     ?? { id, label: id, accent: "#A7AFBA" };
 }
 
-export function platformKey(game: Pick<LibraryGame, "platform" | "platformId">) {
-  return game.platformId ?? `legacy:${game.platform.trim().toLowerCase()}`;
+export function platformLabels(game: Pick<LibraryGame, "platforms">) {
+  return game.platforms.map(({ label }) => label).join(", ") || "Unspecified";
 }
 export type GameSource = string;
 
@@ -65,8 +65,8 @@ export type LibraryGame = {
   providerIds: ProviderGameId[];
   name: string;
   primaryCopyId?: string;
-  platform: string;
-  platformId?: string;
+  platforms: PlatformCatalogItem[];
+  copyPlatforms: PlatformCatalogItem[];
   otherCopies?: { platformId: string; platformLabel: string; sourceId: string; sourceLabel: string }[];
   nintendoContent?: { id: string; platform: string; dlc: boolean; upgrade: boolean }[];
   humblePurchaseStores?: string[];

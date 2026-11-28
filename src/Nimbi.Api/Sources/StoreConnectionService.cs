@@ -7,7 +7,7 @@ namespace Nimbi.Api.Sources;
 
 internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCredentials credentials,
     SqliteStoreConnections connections, IGameRepository library, GogActivityQueue gogActivity,
-    IgdbAutoEnrichment automatic) where TClient : IStoreAccountClient
+    IgdbAutoEnrichment automatic, IntegrationDiagnostics diagnostics) where TClient : IStoreAccountClient
 {
     private readonly SemaphoreSlim _gate = new(1);
     private long _sessionVersion;
@@ -17,33 +17,56 @@ internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCr
 
     public async Task<LibraryImportResult> ConnectAsync(string input, CancellationToken ct)
     {
-        var code = client.ParseCode(input);
-        await _gate.WaitAsync(ct);
+        var attempt = client is IDiagnosedStoreAccountClient ? diagnostics.Start(client.Provider, "connect") : null;
+        attempt?.Record("sign_in_started");
         try
         {
-            var token = await client.ExchangeAsync(code, ct);
-            var accountId = token.AccountId;
-            if (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(token.AccessToken) ||
-                (string.IsNullOrWhiteSpace(token.RefreshToken) && client is not ITemporaryStoreSession { HasTemporarySession: true }))
-                throw new StoreAccountException($"{client.DisplayName} did not return a reusable session.", 502);
+            var code = client.ParseCode(input);
+            await _gate.WaitAsync(ct);
+            try
+            {
+                var token = client is IDiagnosedStoreAccountClient diagnosed
+                    ? await diagnosed.ExchangeAsync(code, ct, attempt)
+                    : await client.ExchangeAsync(code, ct);
+                attempt?.Record("session_ready");
+                var accountId = token.AccountId;
+                if (string.IsNullOrWhiteSpace(accountId) || string.IsNullOrWhiteSpace(token.AccessToken) ||
+                    (string.IsNullOrWhiteSpace(token.RefreshToken) && client is not ITemporaryStoreSession { HasTemporarySession: true }))
+                    throw new StoreAccountException($"{client.DisplayName} did not return a reusable session.", 502, "session_incomplete");
 
-            credentials.Set(client.Provider, token.RefreshToken is { Length: > 0 } ? new(accountId, token.RefreshToken) : null);
-            _sessionVersion++;
-            connections.Save(client.Provider, new(true, token.DisplayName, null, null));
-            return await ImportAsync(token.AccessToken!, accountId, ct);
+                credentials.Set(client.Provider, token.RefreshToken is { Length: > 0 } ? new(accountId, token.RefreshToken) : null);
+                _sessionVersion++;
+                connections.Save(client.Provider, new(true, token.DisplayName, null, null));
+                var result = await ImportAsync(token.AccessToken!, accountId, ct, attempt);
+                attempt?.Record("completed", read: result.Imported, total: result.Imported, added: result.Added, updated: result.Updated);
+                return result;
+            }
+            finally { _gate.Release(); }
         }
-        finally { _gate.Release(); }
+        catch (StoreAccountException error) { attempt?.Record("failed", error.Code ?? "connection_failed", error.ProviderStatus); throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { attempt?.Record("cancelled"); throw; }
+        catch (Exception) { attempt?.Record("failed", "unexpected_failure"); throw; }
     }
 
     public async Task<LibraryImportResult> SyncAsync(CancellationToken ct)
     {
-        await _gate.WaitAsync(ct);
+        var attempt = client is IDiagnosedStoreAccountClient ? diagnostics.Start(client.Provider, "sync") : null;
         try
         {
-            var (access, account) = await RefreshAsync(ct);
-            return await ImportAsync(access, account, ct);
+            await _gate.WaitAsync(ct);
+            try
+            {
+                var (access, account) = await RefreshAsync(ct, attempt);
+                attempt?.Record("session_ready");
+                var result = await ImportAsync(access, account, ct, attempt);
+                attempt?.Record("completed", read: result.Imported, total: result.Imported, added: result.Added, updated: result.Updated);
+                return result;
+            }
+            finally { _gate.Release(); }
         }
-        finally { _gate.Release(); }
+        catch (StoreAccountException error) { attempt?.Record("failed", error.Code ?? "connection_failed", error.ProviderStatus); throw; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { attempt?.Record("cancelled"); throw; }
+        catch (Exception) { attempt?.Record("failed", "unexpected_failure"); throw; }
     }
 
     public async Task DisconnectAsync(CancellationToken ct)
@@ -124,27 +147,36 @@ internal sealed class StoreConnectionService<TClient>(TClient client, ProviderCr
         }
     }
 
-    private async Task<(string Access, string Account)> RefreshAsync(CancellationToken ct)
+    private async Task<(string Access, string Account)> RefreshAsync(CancellationToken ct, IntegrationDiagnostics.Attempt? attempt = null)
     {
         var session = credentials.Get(client.Provider);
         if (session is null && client is ITemporaryStoreSession { TemporarySession: { } temporary } &&
             temporary.AccessToken is { Length: > 0 } access && temporary.AccountId is { Length: > 0 } temporaryAccount)
             return (access, temporaryAccount);
         if (session?.ClientId is not { Length: > 0 } account)
-            throw new StoreAccountException($"Connect {client.DisplayName} in Settings to sync.", 400);
-        var token = await client.RefreshAsync(session.Secret, ct);
+            throw new StoreAccountException($"Connect {client.DisplayName} in Settings to sync.", 400, "session_missing");
+        var token = client is IDiagnosedStoreAccountClient diagnosed
+            ? await diagnosed.RefreshAsync(session.Secret, ct, attempt)
+            : await client.RefreshAsync(session.Secret, ct);
         if (!string.IsNullOrEmpty(token.AccountId) && token.AccountId != account)
-            throw new StoreAccountException($"{client.DisplayName} returned a session for a different account.", 502);
+            throw new StoreAccountException($"{client.DisplayName} returned a session for a different account.", 502, "session_account_mismatch");
         if (!string.IsNullOrWhiteSpace(token.RefreshToken) && token.RefreshToken != session.Secret)
             credentials.Set(client.Provider, new(account, token.RefreshToken));
         return (token.AccessToken!, account);
     }
 
-    private async Task<LibraryImportResult> ImportAsync(string access, string account, CancellationToken ct)
+    private async Task<LibraryImportResult> ImportAsync(string access, string account, CancellationToken ct,
+        IntegrationDiagnostics.Attempt? attempt = null)
     {
-        var titles = await client.GetLibraryAsync(access, account, ct);
+        attempt?.Record("library_read_started");
+        var titles = client is IDiagnosedStoreAccountClient diagnosed
+            ? await diagnosed.GetLibraryAsync(access, account, ct, attempt)
+            : await client.GetLibraryAsync(access, account, ct);
+        attempt?.Record("library_read_completed", read: titles.Count, total: titles.Count);
         ct.ThrowIfCancellationRequested();
+        attempt?.Record("import_started", total: titles.Count);
         var merged = await library.MergeImportedAsync(client.Provider, titles, ct);
+        attempt?.Record("import_completed", read: merged.Imported, total: merged.Imported, added: merged.Added, updated: merged.Updated);
         connections.Save(client.Provider, connections.Read(client.Provider) with
         { LastSyncedAt = DateTimeOffset.UtcNow, ImportedGameCount = merged.Imported });
         if (client.Provider == "gog") gogActivity.Request();

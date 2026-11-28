@@ -8,6 +8,7 @@ type GameCopy = {
   id: string;
   externalId: string | null;
   platform: PlatformCatalogItem;
+  platforms?: PlatformCatalogItem[];
   source: CatalogItem;
   storefront: CatalogItem;
   format: CopyFormat | null;
@@ -98,8 +99,9 @@ export type ManualGameInput = {
   coverUrl?: string;
 };
 
-export type GameDetailsInput = Pick<ManualGameInput, "platformId" | "storefrontId"> & {
+export type GameDetailsInput = Pick<ManualGameInput, "storefrontId"> & {
   copyId: string | null;
+  platformIds?: string[];
   format: CopyFormat | null;
   statusId: string;
   category: string;
@@ -133,7 +135,8 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
   const nintendoContent = game.copies.flatMap(copy => {
     const nintendo = copy.providerData?.nintendo as { dlc?: boolean; upgrade?: boolean } | undefined;
     return nintendo?.dlc || nintendo?.upgrade ? [{
-      id: copy.id, platform: copy.platform.label, dlc: Boolean(nintendo.dlc), upgrade: Boolean(nintendo.upgrade),
+      id: copy.id, platform: (copy.platforms ?? [copy.platform]).map(({ label }) => label).join(", "),
+      dlc: Boolean(nintendo.dlc), upgrade: Boolean(nintendo.upgrade),
     }] : [];
   });
   return {
@@ -145,8 +148,10 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     name: game.title,
     nintendoContent,
     primaryCopyId: copy?.id,
-    platform: copy?.platform.label ?? "Unknown",
-    platformId: copy?.platform.id,
+    copyPlatforms: copy ? copy.platforms ?? [copy.platform] : [],
+    platforms: [...new Map(game.copies.flatMap(copy =>
+      (copy.platforms ?? [copy.platform]).map(platform => [platform.id, platform] as const))).values()]
+      .sort((a, b) => a.label.localeCompare(b.label)),
     otherCopies: game.copies.slice(1).map(({ platform, source }) => ({
       platformId: platform.id, platformLabel: platform.label,
       sourceId: source.id, sourceLabel: source.label,

@@ -9,7 +9,9 @@ public interface IGameRepository
 {
     Task<IReadOnlyList<Game>> ListAsync(CancellationToken cancellationToken);
     Task<Game?> GetAsync(Guid id, CancellationToken cancellationToken);
-    bool ApplyIgdbMetadata(Guid id, int igdbId, double? rating, GameMetadataPatch patch);
+    bool ApplyIgdbMetadata(Guid id, int igdbId, double? rating, GameMetadataPatch patch,
+        IReadOnlyList<string>? xboxReleasePlatforms = null);
+    bool ApplyIgdbXboxReleasePlatforms(Guid id, int igdbId, IReadOnlyList<string> platformIds);
     void RecordUnmatchedIgdbLookups(IReadOnlyList<Guid> ids, DateTimeOffset attemptedAt);
     bool ApplySteamMetadata(Guid id, uint appId, GameMetadataPatch patch, uint? storeAppId = null);
     bool ApplyStoreActivity(Guid copyId, StoreGameActivity activity);

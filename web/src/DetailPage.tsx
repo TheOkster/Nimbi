@@ -13,7 +13,7 @@ import { useErrors } from "./context/ErrorContext";
 import { useLibrary } from "./context/LibraryContext";
 import { getStoreAccount, storeAccountActions } from "./lib/storeAccounts";
 import { useRoute } from "./routing/RouteContext";
-import { libraryStatus, providerGameId, type LibraryGame } from "./types";
+import { libraryStatus, platformLabels, providerGameId, type LibraryGame } from "./types";
 
 function providerLabel(source: LibraryGame["source"]) {
   const labels: Record<string, string> = {
@@ -112,7 +112,7 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
         <Artwork game={game} className="detail-cover" alt={`${game.name} cover`} />
         <div className="side-identity">
           <h2>{game.name}</h2>
-          <p>{game.source === "steam" && <Icon name="steam" />}{game.platform}{game.format && ` · ${game.format}`}</p>
+          <p>{game.source === "steam" && <Icon name="steam" />}{platformLabels(game)}{game.format && ` · ${game.format}`}</p>
           <span><i style={{ backgroundColor: status.accent }} />{status.label}</span>
         </div>
         <nav className="detail-nav" aria-label="Game details">
@@ -150,7 +150,7 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
           <>
             <header className="detail-hero" id="overview">
               <div className="hero-copy">
-                <p>{game.platform} · In your library</p>
+                <p>{platformLabels(game)} · In your library</p>
                 <h1>{game.name}</h1>
                 <div className="tag-row">
                   <span style={{ color: status.accent }}>{status.label}</span>
@@ -204,7 +204,6 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                     <Info label="Release date" value={releaseDate} />
                     <Info label="Genres" value={game.genre || "Unknown"} />
                     <Info label="Community rating" value={game.igdbRating ? `${game.igdbRating.toFixed(1)} / 100` : "Unrated"} />
-                    <Info label="Primary platform" value={game.platform} />
                   </dl>
                 </section>
 
@@ -249,7 +248,7 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                     <button onClick={() => setEditOpen(true)}>Edit</button>
                   </header>
                   <dl>
-                    <Info label="Platform" value={game.platform} />
+                    <Info label="Platforms" value={platformLabels(game)} />
                     <Info label="Format" value={game.format ?? "Unspecified"} />
                     <Info label="Status" value={status.label} />
                     <Info label="Storefront" value={storefrontLabel} />

@@ -12,9 +12,10 @@ public sealed class IgdbOptions
     public bool Configured => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
 }
 
-internal sealed class IgdbException(string message, int status) : Exception(message)
+internal sealed class IgdbException(string message, int status, int? providerStatus = null) : Exception(message)
 {
     public int Status { get; } = status;
+    public int? ProviderStatus { get; } = providerStatus;
 }
 
 internal sealed class IgdbClient(IHttpClientFactory clients, ProviderCredentials credentials)
@@ -32,6 +33,8 @@ internal sealed class IgdbClient(IHttpClientFactory clients, ProviderCredentials
     public const string GameFields = "id,name,summary,first_release_date,total_rating,genres.name,platforms.name,"
         + "cover.image_id,artworks.image_id,screenshots.image_id,involved_companies.company.name,"
         + "involved_companies.developer,involved_companies.publisher";
+    public const string XboxGameFields = GameFields + ",alternative_names.name," + XboxReleaseFields;
+    public const string XboxReleaseFields = "release_dates.date,release_dates.platform.name";
 
     public async Task<T> QueryAsync<T>(string path, string query, CancellationToken cancellationToken)
     {
@@ -98,7 +101,8 @@ internal sealed class IgdbClient(IHttpClientFactory clients, ProviderCredentials
         });
         using var response = await client.PostAsync("oauth2/token", form, cancellationToken);
         if (response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            throw new IgdbException("Twitch rejected the configured IGDB credentials. Check the client ID and secret.", 502);
+            throw new IgdbException("Twitch rejected the configured IGDB credentials. Check the client ID and secret.",
+                502, (int)response.StatusCode);
         if (!response.IsSuccessStatusCode) throw Error(response.StatusCode);
 
         var token = await ReadAsync<Token>(response, cancellationToken);
@@ -119,16 +123,16 @@ internal sealed class IgdbClient(IHttpClientFactory clients, ProviderCredentials
         }
         catch (JsonException)
         {
-            throw new IgdbException("Twitch or IGDB returned an unexpected response.", 502);
+            throw new IgdbException("Twitch or IGDB returned an unexpected response.", 502, (int)response.StatusCode);
         }
     }
 
     private static IgdbException Error(HttpStatusCode status) => status switch
     {
-        HttpStatusCode.TooManyRequests => new("IGDB is rate limiting requests. Try again shortly.", 429),
+        HttpStatusCode.TooManyRequests => new("IGDB is rate limiting requests. Try again shortly.", 429, (int)status),
         HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-            new("IGDB refused the request. Check the configured Twitch credentials.", 502),
-        _ => new("Twitch or IGDB could not complete the request. Try again shortly.", 502)
+            new("IGDB refused the request. Check the configured Twitch credentials.", 502, (int)status),
+        _ => new("Twitch or IGDB could not complete the request. Try again shortly.", 502, (int)status)
     };
 
     private sealed record Token(string AccessToken, int ExpiresIn);

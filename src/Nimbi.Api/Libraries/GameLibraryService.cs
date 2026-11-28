@@ -27,7 +27,8 @@ public sealed class GameLibraryService(
         if (query.PlatformIds.Count > 0)
         {
             filtered = filtered.Where(game =>
-                game.Copies.Any(copy => query.PlatformIds.Contains(copy.PlatformId, StringComparer.OrdinalIgnoreCase)));
+                game.Copies.Any(copy => copy.GetReleasePlatformIds(game.Metadata?.IgdbXboxReleasePlatforms)
+                    .Intersect(query.PlatformIds, StringComparer.OrdinalIgnoreCase).Any()));
         }
 
         if (query.SourceIds.Count > 0)
@@ -81,7 +82,8 @@ public sealed class GameLibraryService(
         return game.Copies.Any(copy =>
             copy.ExternalId?.Contains(term, StringComparison.OrdinalIgnoreCase) == true ||
             copy.SourceId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-            copy.PlatformId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+            copy.GetReleasePlatformIds(game.Metadata?.IgdbXboxReleasePlatforms)
+                .Any(id => id.Contains(term, StringComparison.OrdinalIgnoreCase)) ||
             copy.StorefrontId.Contains(term, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -139,7 +141,7 @@ public sealed class GameLibraryService(
         game.Copies
             .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
             .ThenByDescending(copy => copy.AddedAt)
-            .Select(copy => ToCopyDto(copy, []))
+            .Select(copy => ToCopyDto(copy, [], game.Metadata?.IgdbXboxReleasePlatforms))
             .ToList());
 
     private GameDetails ToDetails(
@@ -175,7 +177,8 @@ public sealed class GameLibraryService(
                 .ThenByDescending(copy => copy.AddedAt)
                 .Select(copy => ToCopyDto(
                     copy,
-                    achievementsByCopy.GetValueOrDefault(copy.Id) ?? []))
+                    achievementsByCopy.GetValueOrDefault(copy.Id) ?? [],
+                    game.Metadata?.IgdbXboxReleasePlatforms))
                 .ToList());
     }
 
@@ -185,17 +188,21 @@ public sealed class GameLibraryService(
 
     private GameCopyDto ToCopyDto(
         GameCopy copy,
-        IReadOnlyList<CopyAchievement> achievementRows)
+        IReadOnlyList<CopyAchievement> achievementRows,
+        IReadOnlyList<string>? xboxReleasePlatforms)
     {
         var progress = copy.AchievementsTotal is int total
             ? new AchievementProgress(copy.AchievementsUnlocked ?? 0, total)
             : null;
+        var platforms = copy.GetReleasePlatformIds(xboxReleasePlatforms).Select(catalog.Platform)
+            .OrderBy(platform => platform.Label, StringComparer.OrdinalIgnoreCase).ToArray();
 
         return new GameCopyDto(
             copy.Id,
             catalog.Source(copy.SourceId),
             copy.ExternalId,
-            catalog.Platform(copy.PlatformId),
+            platforms[0],
+            platforms,
             catalog.Storefront(copy.StorefrontId),
             copy.Format,
             copy.PlaytimeSeconds,

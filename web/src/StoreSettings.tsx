@@ -100,7 +100,7 @@ export default function StoreSettings({ provider, label, signInUrl, librarySync 
       {provider === "ubisoft" && <p>Unofficial integration. Enable Remember me for background sync. Without it, the connection lasts only until the session expires or Nimbi closes. Nimbi never saves your password.</p>}
       {provider === "humble" && <p>Humble sign-in uses a persistent macOS WebKit session. Nimbi imports only games with a direct DRM-free download and never stores your Humble password.</p>}
       {error && <p role="alert">{error}</p>}
-      {provider === "humble" && nativeAvailable &&
+      {nativeAvailable && ["humble", "xbox"].includes(provider) &&
         <button className="glass-button" type="button" onClick={openIntegrationLogs}>Open integration logs</button>}
       {busy && <p role="status">Working with {label}…</p>}
       {status?.connected && !reconnect && <footer>

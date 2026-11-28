@@ -7,7 +7,7 @@ import Icon from "./Icon";
 import { useErrors } from "./context/ErrorContext";
 import { formatGamePlaytime } from "./lib/formatPlaytime";
 import { useRoute } from "./routing/RouteContext";
-import { gameKey, libraryStatus, platformKey, UNKNOWN_STOREFRONT_ID, type CopyFormat, type LibraryGame } from "./types";
+import { gameKey, libraryStatus, platformLabels, UNKNOWN_STOREFRONT_ID, type CopyFormat, type LibraryGame } from "./types";
 
 type SortMode = "Recently added" | "Name A–Z" | "Most played";
 type ViewMode = "grid" | "list";
@@ -18,8 +18,7 @@ type FilterOption = {
 };
 
 function gamePlatforms(game: LibraryGame) {
-  return [{ id: platformKey(game), label: game.platform }, ...(game.otherCopies ?? [])
-    .map((copy) => ({ id: copy.platformId, label: copy.platformLabel }))];
+  return game.platforms;
 }
 
 function gameSources(game: LibraryGame) {
@@ -368,8 +367,9 @@ export default function LibraryPage() {
               <div className="game-cover">
                 <Artwork game={game} />
                 {bulkMode && <span className="bulk-check">{selectedGames.has(id) ? "✓" : ""}</span>}
-                <span className={`source-badge ${game.source === "steam" ? "steam" : ""}`}>
-                  {game.source === "steam" ? <Icon name="steam" /> : game.platform}
+                <span className={`source-badge ${game.source === "steam" ? "steam" : ""}`} title={platformLabels(game)}>
+                  {game.source === "steam" ? <Icon name="steam" /> : game.platforms.length > 1
+                    ? game.platforms.map(({ shortLabel }) => shortLabel).join(" · ") : platformLabels(game)}
                 </span>
               </div>
               <h2>{game.name}</h2>

@@ -5,7 +5,8 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 public sealed partial class SqliteGameRepository
 {
-    public bool ApplyIgdbMetadata(Guid id, int igdbId, double? rating, GameMetadataPatch patch) =>
+    public bool ApplyIgdbMetadata(Guid id, int igdbId, double? rating, GameMetadataPatch patch,
+        IReadOnlyList<string>? xboxReleasePlatforms = null) =>
         ApplyMetadata(id, patch, game =>
             game.Metadata?.IgdbMetadataComplete != true
                 && (game.Metadata?.IgdbId is null or <= 0 || game.Metadata.IgdbId == igdbId),
@@ -13,8 +14,17 @@ public sealed partial class SqliteGameRepository
             {
                 IgdbId = igdbId,
                 IgdbRating = metadata.IgdbRating ?? rating,
-                IgdbMetadataComplete = true
+                IgdbMetadataComplete = true,
+                IgdbXboxReleasePlatforms = xboxReleasePlatforms ?? metadata.IgdbXboxReleasePlatforms
             });
+
+    public bool ApplyIgdbXboxReleasePlatforms(Guid id, int igdbId, IReadOnlyList<string> platformIds) =>
+        Write((connection, tx) => Execute(connection, tx, """
+            UPDATE games
+            SET metadata_json = json_set(metadata_json, '$.igdbXboxReleasePlatforms', json($platforms))
+            WHERE id=$id AND json_extract(metadata_json, '$.igdbId')=$igdbId
+                AND json_extract(metadata_json, '$.igdbXboxReleasePlatforms') IS NULL;
+            """, ("$id", id), ("$igdbId", igdbId), ("$platforms", JsonSerializer.Serialize(platformIds))) > 0);
 
     public bool ApplySteamMetadata(Guid id, uint appId, GameMetadataPatch patch, uint? storeAppId = null) =>
         ApplyMetadata(id, patch, game => game.Metadata?.SteamAppId is null,

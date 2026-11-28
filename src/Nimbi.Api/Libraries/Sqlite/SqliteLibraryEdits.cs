@@ -35,12 +35,20 @@ public sealed partial class SqliteGameRepository
     public bool EditDetails(Guid id, EditGameDetails request)
     {
         if (request.Format is { } format) ValidateFormat(format);
+        var platforms = request.PlatformIds?.Select(RequireId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (platforms is { Length: 0 }) throw new ArgumentException("Select at least one platform.");
+        var platformData = platforms is null ? null : System.Text.Json.JsonSerializer.Serialize(platforms);
         return Write((connection, tx) =>
         {
             if (request.CopyId is not null && Execute(connection, tx, """
-                UPDATE copies SET platform_id=$platform, storefront_id=$storefront, format=$format, format_is_user_set=1
+                UPDATE copies SET platform_id=COALESCE($platform, platform_id),
+                    provider_data_json=CASE WHEN $platformData IS NULL THEN provider_data_json
+                        ELSE json_set(provider_data_json, $platformKey, json($platformData)) END,
+                    storefront_id=$storefront, format=$format, format_is_user_set=1
                 WHERE id=$copy AND game_id=$game;
-                """, ("$platform", RequireId(request.PlatformId)), ("$storefront", RequireId(request.StorefrontId)),
+                """, ("$platform", platforms?.FirstOrDefault() ?? Clean(request.PlatformId)),
+                ("$platformData", platformData), ("$platformKey", "$." + GameCopy.UserPlatformIdsKey),
+                ("$storefront", RequireId(request.StorefrontId)),
                 ("$format", request.Format?.ToString()), ("$copy", request.CopyId), ("$game", id)) == 0)
                 return false;
 

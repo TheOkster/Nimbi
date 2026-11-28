@@ -1,11 +1,14 @@
 {
   "platforms": [
-    { "id": "nintendo-switch", "label": "Nintendo Switch", "shortLabel": "NS", "iconUrl": "/assets/platforms/nintendo-switch.png" },
-    { "id": "nintendo-switch-2", "label": "Nintendo Switch 2", "shortLabel": "NS2", "iconUrl": "/assets/platforms/nintendo-switch.png" },
+    { "id": "nintendo-switch", "label": "Nintendo Switch", "shortLabel": "NSW", "iconUrl": "/assets/platforms/nintendo-switch.png" },
+    { "id": "nintendo-switch-2", "label": "Nintendo Switch 2", "shortLabel": "NSW2", "iconUrl": "/assets/platforms/nintendo-switch.png" },
     { "id": "pc", "label": "PC", "shortLabel": "PC", "iconUrl": null },
     { "id": "playstation-4", "label": "PlayStation 4", "shortLabel": "PS4", "iconUrl": null },
     { "id": "playstation-5", "label": "PlayStation 5", "shortLabel": "PS5", "iconUrl": null },
-    { "id": "xbox-series", "label": "Xbox Series", "shortLabel": "XB", "iconUrl": null }
+    { "id": "xbox", "label": "Xbox (generation unspecified)", "shortLabel": "XBOX", "iconUrl": null },
+    { "id": "xbox-series", "label": "Xbox Series", "shortLabel": "XSX/S", "iconUrl": null },
+    { "id": "xbox-one", "label": "Xbox One", "shortLabel": "XO", "iconUrl": null },
+    { "id": "xbox-360", "label": "Xbox 360", "shortLabel": "X360", "iconUrl": null }
   ],
   "sources": [
     { "id": "nintendo", "label": "Nintendo", "shortLabel": "NIN", "iconUrl": null, "sortOrder": 0 },

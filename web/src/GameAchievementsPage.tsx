@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import Icon from "./Icon";
-import type { Achievement, LibraryGame } from "./types";
+import { platformLabels, type Achievement, type LibraryGame } from "./types";
 
 type AchievementFilter = "all" | "unlocked" | "locked";
 
@@ -57,7 +57,7 @@ export default function GameAchievementsPage({
     <div className="achievements-page">
       <header className="achievements-hero">
         <div>
-          <p>{game.platform} · Achievements</p>
+          <p>{platformLabels(game)} · Achievements</p>
           <h1>{game.name}</h1>
           <span>
             {achievements.length

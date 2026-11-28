@@ -109,6 +109,10 @@ In **Settings → PlayStation Network**, select **Sign in to PlayStation Network
 
 On macOS, Nimbi saves the refresh token in Keychain. **Sign in with NPSSO** lets you use the value from Sony’s signed-in browser page if the sign-in window is unavailable. Disconnecting clears the local session and keeps imported games.
 
+## Xbox
+
+In **Settings → Xbox**, sign in with the Microsoft account used for Xbox. Nimbi imports games in your Xbox play history and syncs playtime. When Xbox reports multiple console generations, Nimbi shows the ones with release records in the matched IGDB entry. Without release data, it shows the oldest reported console. PC stays listed whenever Xbox reports it. Manual platform edits take precedence. Select **Sync library** to refresh Xbox device tags. Games with no confirmed Microsoft Store purchase remain Unspecified for format. Xbox and IGDB metadata logs are available through **Open integration logs** in Xbox settings at `~/Library/Application Support/Nimbi/logs/integrations.jsonl` (under `NIMBI_DATA_DIR/logs` if configured).
+
 ## Steam
 
 Use **Settings → Steam → Download metadata** for games that have a Steam copy. For other games, open the game and paste a Steam store link or App ID under **Metadata Sources**, then select **Download Steam metadata**. This uses the public Steam Store catalog without account credentials or an API key. Steam fills in missing descriptions, release dates, credits, genres, and screenshots, and keeps existing artwork choices.

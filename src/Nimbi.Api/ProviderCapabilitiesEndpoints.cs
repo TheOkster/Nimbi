@@ -6,6 +6,7 @@ using Nimbi.Api.Sources.Gog;
 using Nimbi.Api.Sources.PlayStation;
 using Nimbi.Api.Sources.Steam;
 using Nimbi.Api.Sources.Humble;
+using Nimbi.Api.Sources.Xbox;
 
 namespace Nimbi.Api;
 
@@ -28,7 +29,8 @@ internal static class ProviderCapabilitiesEndpoints
                 new("steam", "Steam", true, true, status.ImportConfigured, false, "/api/sources/steam/connect", MetadataEnrichment: true),
                 new("playstation", "PlayStation Network", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
                     SignInPath: PlayStationSignIn.AccountPage, AccountFlow: "standard"),
-                new("xbox", "Xbox"),
+                new("xbox", "Xbox", Installed: true, SignIn: true, LibrarySync: true,
+                    SignInPath: XboxSignIn.Url, AccountFlow: "standard"),
                 new("epic", "Epic Games", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,
                     SignInPath: EpicSignIn.Url, AccountFlow: "standard"),
                 new("gog", "GOG", Installed: true, SignIn: true, LibrarySync: true, AchievementSync: true,

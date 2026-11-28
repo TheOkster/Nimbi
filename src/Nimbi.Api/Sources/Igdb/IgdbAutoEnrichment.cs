@@ -17,10 +17,11 @@ internal sealed class IgdbAutoEnrichment(IGameRepository library, IgdbEnricher i
     public void Request() => _requests.Writer.TryWrite(true);
 
     internal static bool ShouldEnrich(Game game, DateTimeOffset retryBefore) =>
-        game.Copies.Count > 0 &&
-        game.Copies.All(copy => !copy.SourceId.Equals("steam", StringComparison.OrdinalIgnoreCase)) &&
-        game.Metadata?.IgdbMetadataComplete != true &&
-        (game.Metadata?.IgdbAutoLookupAt is not { } lastAttempt || lastAttempt <= retryBefore);
+        IgdbEnricher.NeedsXboxReleasePlatforms(game) ||
+        (game.Copies.Count > 0 &&
+         game.Copies.All(copy => !copy.SourceId.Equals("steam", StringComparison.OrdinalIgnoreCase)) &&
+         game.Metadata?.IgdbMetadataComplete != true &&
+         (game.Metadata?.IgdbAutoLookupAt is not { } lastAttempt || lastAttempt <= retryBefore));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
