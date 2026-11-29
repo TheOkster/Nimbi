@@ -1,9 +1,9 @@
 namespace Nimbi.Api.Models;
 
-public enum CopyFormat
+public static class CopyFormat
 {
-    Digital,
-    Physical
+    public const string Digital = "Digital";
+    public const string Physical = "Physical";
 }
 
 public enum LibrarySort

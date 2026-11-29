@@ -120,7 +120,7 @@ internal static class NintendoCardMapper
     }
 
     private static ImportedTitle BuildTitle(string title, string? publisher, string platform, string externalId,
-        DateTimeOffset addedAt, CopyFormat? format) =>
+        DateTimeOffset addedAt, string? format) =>
         new(title, [], string.IsNullOrEmpty(publisher) ? [] : [publisher], [], null, Artwork.None,
             new ImportedCopy(platform, format switch
                 {

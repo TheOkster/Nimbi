@@ -17,6 +17,7 @@ internal sealed class IgdbAutoEnrichment(IGameRepository library, IgdbEnricher i
     public void Request() => _requests.Writer.TryWrite(true);
 
     internal static bool ShouldEnrich(Game game, DateTimeOffset retryBefore) =>
+        (game.Metadata is { IgdbMetadataComplete: true, IgdbId: > 0, IgdbStoreLinks: null }) ||
         IgdbEnricher.NeedsXboxReleasePlatforms(game) ||
         (game.Copies.Count > 0 &&
          game.Copies.All(copy => !copy.SourceId.Equals("steam", StringComparison.OrdinalIgnoreCase)) &&

@@ -17,7 +17,10 @@ public sealed class SqliteCatalogStore(NimbiDb db) : ICatalogStore
             Platforms = platforms,
             Sources = sources,
             Storefronts = storefronts,
-            Statuses = statuses
+            Statuses = statuses,
+            Formats = LoadItems(connection, "format"),
+            Tags = LoadItems(connection, "tag"),
+            Categories = LoadItems(connection, "category")
         });
     }
 
@@ -43,6 +46,9 @@ public sealed class SqliteCatalogStore(NimbiDb db) : ICatalogStore
         InsertPlatforms(connection, tx, userEntries.Platforms);
         InsertItems(connection, tx, "source", userEntries.Sources);
         InsertItems(connection, tx, "storefront", userEntries.Storefronts);
+        InsertItems(connection, tx, "format", userEntries.Formats);
+        InsertItems(connection, tx, "tag", userEntries.Tags);
+        InsertItems(connection, tx, "category", userEntries.Categories);
 
         foreach (var status in userEntries.Statuses)
         {

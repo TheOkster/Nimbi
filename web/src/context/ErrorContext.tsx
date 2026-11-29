@@ -6,6 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useNotifications } from "./NotificationsContext";
 import { newId } from "../id";
 
 export type ErrorScope = "user" | "background";
@@ -31,12 +32,14 @@ const ErrorContext = createContext<ErrorContextValue | null>(null);
 const MAX_USER_ERRORS = 5;
 
 export function ErrorProvider({ children }: { children: ReactNode }) {
+  const { addNotification } = useNotifications();
   const [errors, setErrors] = useState<AppError[]>([]);
 
   const reportError = useCallback((message: string, options?: ReportErrorOptions) => {
     const scope = options?.scope ?? "user";
     const trimmed = message.trim();
     if (!trimmed) return;
+    addNotification({ kind: "system", title: "Issue", message: trimmed });
 
     setErrors((current) => {
       const entry: AppError = { id: newId(), message: trimmed, scope };
@@ -47,7 +50,7 @@ export function ErrorProvider({ children }: { children: ReactNode }) {
         ? [...next, ...current.filter((item) => item.scope === "background")]
         : [...current, entry].slice(-20);
     });
-  }, []);
+  }, [addNotification]);
 
   const dismissError = useCallback((id: string) => {
     setErrors((current) => current.filter((entry) => entry.id !== id));

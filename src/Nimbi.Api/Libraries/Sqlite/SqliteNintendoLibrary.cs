@@ -139,5 +139,5 @@ public sealed partial class SqliteGameRepository
             """, ("$dlc", entitlement.HasDlc ? 1 : 0), ("$upgrade", entitlement.HasUpgrade ? 1 : 0), ("$id", copyId));
     }
 
-    private sealed record NintendoOriginalCopy(Guid CopyId, Guid GameId, string Title, string Platform, CopyFormat? Format);
+    private sealed record NintendoOriginalCopy(Guid CopyId, Guid GameId, string Title, string Platform, string? Format);
 }

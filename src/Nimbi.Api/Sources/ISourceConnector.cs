@@ -27,7 +27,7 @@ public sealed record ImportedTitle(
 public sealed record ImportedCopy(
     string PlatformId,
     string StorefrontId,
-    CopyFormat? Format,
+    string? Format,
     long PlaytimeSeconds,
     DateTimeOffset? LastPlayed,
     DateTimeOffset AddedAt,

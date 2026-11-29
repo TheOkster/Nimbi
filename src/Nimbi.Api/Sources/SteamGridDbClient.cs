@@ -28,8 +28,17 @@ internal sealed class SteamGridDbClient(IHttpClientFactory clients, ProviderCred
             var title = IgdbEnricher.Normalize(game.Title);
             var exact = (results ?? []).Where(result => IgdbEnricher.Normalize(result.Name) == title)
                 .DistinctBy(result => result.Id).ToArray();
-            if (exact.Length != 1) return [];
-            match = exact[0];
+            if (exact.Length > 1) return [];
+            if (exact.Length == 1) match = exact[0];
+            else
+            {
+                var ranked = (results ?? []).DistinctBy(result => result.Id)
+                    .Select(result => (Game: result, Score: IgdbEnricher.ArtworkTitleSimilarity(game.Title, result.Name ?? "")))
+                    .Where(result => result.Score >= 0.89)
+                    .OrderByDescending(result => result.Score).Take(2).ToArray();
+                if (ranked.Length == 0 || (ranked.Length > 1 && ranked[0].Score - ranked[1].Score < 0.07)) return [];
+                match = ranked[0].Game;
+            }
         }
         if (match.Id <= 0) return [];
 

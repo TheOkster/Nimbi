@@ -12,9 +12,9 @@ internal static class SqliteGameWriter
             command.Transaction = tx;
             command.CommandText = """
                 INSERT INTO games(
-                  id, title, release_date, cover_url, hero_url, status_id, notes, rating, category, metadata_json)
+                  id, title, release_date, cover_url, hero_url, status_id, notes, rating, category, metadata_json, sort_title)
                 VALUES (
-                  $id, $title, $releaseDate, $cover, $hero, $statusId, $notes, $rating, $category, $metadata)
+                  $id, $title, $releaseDate, $cover, $hero, $statusId, $notes, $rating, $category, $metadata, $sortTitle)
                 ON CONFLICT(id) DO UPDATE SET
                   title = excluded.title,
                   release_date = excluded.release_date,
@@ -28,6 +28,7 @@ internal static class SqliteGameWriter
                 """;
             command.Parameters.AddWithValue("$id", game.Id.ToString());
             command.Parameters.AddWithValue("$title", game.Title);
+            command.Parameters.AddWithValue("$sortTitle", (object?)game.SortTitle ?? DBNull.Value);
             command.Parameters.AddWithValue("$releaseDate", SqliteJson.FormatDate(game.ReleaseDate));
             command.Parameters.AddWithValue("$cover", (object?)game.Artwork.CoverUrl ?? DBNull.Value);
             command.Parameters.AddWithValue("$hero", (object?)game.Artwork.HeroUrl ?? DBNull.Value);
@@ -84,7 +85,7 @@ internal static class SqliteGameWriter
         command.Parameters.AddWithValue("$externalId", (object?)copy.ExternalId ?? DBNull.Value);
         command.Parameters.AddWithValue("$platformId", copy.PlatformId);
         command.Parameters.AddWithValue("$storefrontId", copy.StorefrontId);
-        command.Parameters.AddWithValue("$format", copy.Format is null ? DBNull.Value : copy.Format.Value.ToString());
+        command.Parameters.AddWithValue("$format", copy.Format is null ? DBNull.Value : copy.Format);
         command.Parameters.AddWithValue("$playtime", copy.PlaytimeSeconds);
         command.Parameters.AddWithValue("$lastPlayed", SqliteJson.FormatDateTime(copy.LastPlayed));
         command.Parameters.AddWithValue("$addedAt", copy.AddedAt.UtcDateTime.ToString("O"));
@@ -121,7 +122,7 @@ internal static class SqliteGameWriter
             command.Parameters.AddWithValue("$id", copyId.ToString());
             command.Parameters.AddWithValue("$playtime", imported.HasPlaytime ? imported.PlaytimeSeconds : DBNull.Value);
             command.Parameters.AddWithValue("$lastPlayed", SqliteJson.FormatDateTime(imported.LastPlayed));
-            command.Parameters.AddWithValue("$format", imported.Format is null ? DBNull.Value : imported.Format.Value.ToString());
+            command.Parameters.AddWithValue("$format", imported.Format is null ? DBNull.Value : imported.Format);
             command.Parameters.AddWithValue("$completion", (object?)imported.CompletionPercent ?? DBNull.Value);
             command.Parameters.AddWithValue("$unlocked", (object?)imported.AchievementsUnlocked ?? DBNull.Value);
             command.Parameters.AddWithValue("$total", (object?)imported.AchievementsTotal ?? DBNull.Value);

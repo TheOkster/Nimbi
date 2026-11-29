@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState, type SetStateAction } from "react";
 import Artwork from "./Artwork";
 import { api } from "./api/client";
 import LibraryActivityCenter from "./components/LibraryActivityCenter";
@@ -6,7 +6,7 @@ import { useLibrary } from "./context/LibraryContext";
 import Icon from "./Icon";
 import { useErrors } from "./context/ErrorContext";
 import { formatGamePlaytime } from "./lib/formatPlaytime";
-import { useRoute } from "./routing/RouteContext";
+import { useRoute, type LibraryViewState } from "./routing/RouteContext";
 import { gameKey, libraryStatus, platformLabels, UNKNOWN_STOREFRONT_ID, type CopyFormat, type LibraryGame } from "./types";
 
 type SortMode = "Recently added" | "Name A–Z" | "Most played";
@@ -59,12 +59,18 @@ export default function LibraryPage() {
   const { games, catalog, reload } = useLibrary();
   const { reportError } = useErrors();
   const [saving, setSaving] = useState(false);
-  const { openSettings, openGame } = useRoute();
-  const [query, setQuery] = useState("");
-  const [platforms, setPlatforms] = useState<string[]>([]);
-  const [sources, setSources] = useState<string[]>([]);
-  const [formats, setFormats] = useState<string[]>([]);
-  const [statuses, setStatuses] = useState<string[]>([]);
+  const { openSettings, openGame, libraryView, setLibraryView } = useRoute();
+  const { query, platforms, sources, formats, statuses, sort, view } = libraryView;
+  function updateView<K extends keyof LibraryViewState>(key: K, value: SetStateAction<LibraryViewState[K]>) {
+    setLibraryView(current => ({ ...current, [key]: typeof value === "function" ? value(current[key]) : value }));
+  }
+  const setQuery = (value: SetStateAction<string>) => updateView("query", value);
+  const setPlatforms = (value: SetStateAction<string[]>) => updateView("platforms", value);
+  const setSources = (value: SetStateAction<string[]>) => updateView("sources", value);
+  const setFormats = (value: SetStateAction<string[]>) => updateView("formats", value);
+  const setStatuses = (value: SetStateAction<string[]>) => updateView("statuses", value);
+  const setSort = (value: SortMode) => updateView("sort", value);
+  const setView = (value: ViewMode) => updateView("view", value);
   const [manualOpen, setManualOpen] = useState(false);
   const [manual, setManual] = useState({
     name: "",
@@ -73,8 +79,6 @@ export default function LibraryPage() {
     format: "Physical" as CopyFormat | null,
     cover: "",
   });
-  const [sort, setSort] = useState<SortMode>("Recently added");
-  const [view, setView] = useState<ViewMode>("grid");
   const [bulkMode, setBulkMode] = useState(false);
   const [selectedGames, setSelectedGames] = useState<Set<string>>(new Set());
   const [bulkCategory, setBulkCategory] = useState("");
@@ -83,8 +87,7 @@ export default function LibraryPage() {
   const sourceOptions = useMemo(() => catalogOptions(games, gameSources, catalog.sources), [games, catalog]);
   const formatOptions = useMemo(() => {
     const counts = optionCounts(games.map((game) => game.format ?? "Unknown"));
-    return (["Digital", "Physical", "Unknown"] as const)
-      .filter((value) => counts.has(value))
+    return [...counts.keys()].sort((a, b) => a.localeCompare(b))
       .map((value) => ({ value, label: value === "Unknown" ? "Unspecified" : value, count: counts.get(value) || 0 }));
   }, [games]);
   const statusOptions = useMemo(() => catalogOptions(
@@ -102,7 +105,7 @@ export default function LibraryPage() {
       && (!formats.length || formats.includes(game.format ?? "Unknown"))
       && (!statuses.length || statuses.includes(game.statusId)));
     return [...matches].sort((left, right) => {
-      if (sort === "Name A–Z") return left.name.localeCompare(right.name);
+      if (sort === "Name A–Z") return (left.sortTitle || left.name).localeCompare(right.sortTitle || right.name) || left.name.localeCompare(right.name);
       if (sort === "Most played") return right.playtimeSeconds - left.playtimeSeconds;
       return new Date(right.addedAt || 0).getTime() - new Date(left.addedAt || 0).getTime();
     });
@@ -423,7 +426,7 @@ export default function LibraryPage() {
                     value={manual.format ?? ""}
                     onChange={(event) => setManual({ ...manual, format: (event.target.value || null) as CopyFormat | null })}
                   >
-                    <option value="">Unspecified</option><option>Physical</option><option>Digital</option>
+                    <option value="">Unspecified</option>{catalog.formats.map(item => <option key={item.id} value={item.label}>{item.label}</option>)}
                   </select>
                 </label>
               </div>

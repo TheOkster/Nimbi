@@ -24,8 +24,8 @@ export default function SettingsPage() {
   const { providers, steam, stores, reload: reloadConnections } = useConnections();
   const { games, reload: reloadLibrary, providerSyncs } = useLibrary();
   const { reportError } = useErrors();
-  const { addNotification } = useNotifications();
-  const { goToLibrary } = useRoute();
+  const { addNotification, setActivity } = useNotifications();
+  const { goToLibrary, openMetadata } = useRoute();
   const [busy, setBusy] = useState(false);
   const enrichment = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<{ provider: MetadataProvider; done: number; total: number } | null>(null);
@@ -56,6 +56,7 @@ export default function SettingsPage() {
     const controller = new AbortController();
     enrichment.current = controller;
     setProgress({ provider, done: 0, total: ids.length });
+    setActivity("metadata", { title: `${provider} metadata download`, message: `0 of ${ids.length} games checked` });
     setMetadataMessage(null);
     setUnmatchedTitles([]);
     setSteamFailures([]);
@@ -73,9 +74,13 @@ export default function SettingsPage() {
         skipped += result.skipped;
         unmatched.push(...result.unmatched);
         failures.push(...(result.failures ?? []));
-        if (enrichment.current === controller) setProgress({ provider, done: offset + batch.length, total: ids.length });
+        if (enrichment.current === controller) {
+          setProgress({ provider, done: offset + batch.length, total: ids.length });
+          setActivity("metadata", { title: `${provider} metadata download`, message: `${offset + batch.length} of ${ids.length} games checked` });
+        }
       }
       if (enrichment.current === controller) setMetadataMessage({ provider, text: summary() });
+      addNotification({ kind: "system", title: `${provider} metadata download finished`, message: summary() + (failures.length ? ` · ${failures.length} failures` : "") });
     } catch (error) {
       if (enrichment.current === controller) {
         setMetadataMessage({ provider, text: controller.signal.aborted
@@ -84,6 +89,7 @@ export default function SettingsPage() {
         if (!controller.signal.aborted) reportError(error instanceof Error ? error.message : String(error));
       }
     } finally {
+      setActivity("metadata", null);
       if (enrichment.current === controller) {
         setUnmatchedTitles(unmatched);
         setSteamFailures(failures);
@@ -97,6 +103,7 @@ export default function SettingsPage() {
   async function runSteamAction(action: "sync" | "disconnect") {
     if (busy) return;
     setBusy(true);
+    if (action === "sync") setActivity("steam-sync", { title: "Steam library sync", message: "In progress" });
     setMessage("");
     try {
       if (action === "sync") {
@@ -118,6 +125,7 @@ export default function SettingsPage() {
     } catch (error) {
       reportError(String(error));
     } finally {
+      setActivity("steam-sync", null);
       setBusy(false);
     }
   }
@@ -134,6 +142,10 @@ export default function SettingsPage() {
           <div><h1>Accounts and integrations</h1><p>{games.length} games in your library</p></div>
         </header>
         {message && <p className="settings-message" role="status">{message}</p>}
+        <section className="glass-panel metadata-settings-link">
+          <div><h2>Library metadata</h2><p>Manage tags, categories, platforms, formats, and more.</p></div>
+          <button onClick={openMetadata}>Manage metadata</button>
+        </section>
         <div className="provider-grid">
           <ArtworkPreferencesForm />
           {providers.map((provider) => {

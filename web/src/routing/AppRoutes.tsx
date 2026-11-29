@@ -5,6 +5,7 @@ import LibraryPage from "../LibraryPage";
 import MissingGame from "../components/MissingGame";
 import StartupFailure from "../components/StartupFailure";
 import SettingsPage from "../SettingsPage";
+import MetadataManager from "../MetadataManager";
 import { useConnections } from "../context/ConnectionsContext";
 import { useLibrary } from "../context/LibraryContext";
 import type { LibraryGame } from "../types";
@@ -56,6 +57,8 @@ export default function AppRoutes() {
           <SettingsPage />
         </div>
       );
+    case "metadata":
+      return <div className="route-screen"><MetadataManager /></div>;
     case "detail":
       return <GameDetailRoute key={route.gameId} id={route.gameId} />;
     default:

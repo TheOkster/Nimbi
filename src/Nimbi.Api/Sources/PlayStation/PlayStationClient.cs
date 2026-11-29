@@ -221,7 +221,7 @@ internal sealed partial class PlayStationClient(HttpClient http, ILogger<PlaySta
     }
 
     private static ImportedTitle ToTitle(string id, string title, string platform, string? image, PlayedGame? played,
-        DateTimeOffset addedAt, CopyFormat? format)
+        DateTimeOffset addedAt, string? format)
     {
         var playtime = ReadDuration(played?.PlayDuration);
         var thumbnail = ImageUrl(image) ?? ImageUrl(played?.ImageUrl);

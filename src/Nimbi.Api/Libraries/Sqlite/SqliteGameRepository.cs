@@ -95,7 +95,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                 SELECT g.id, g.title, g.release_date, g.cover_url, g.hero_url, g.status_id, g.notes, g.rating,
                        g.category, g.metadata_json,
                        COALESCE(cover.url, '/api/games/' || g.id || '/artwork/cover/image?v=' || cover.revision),
-                       COALESCE(background.url, '/api/games/' || g.id || '/artwork/background/image?v=' || background.revision)
+                       COALESCE(background.url, '/api/games/' || g.id || '/artwork/background/image?v=' || background.revision), g.sort_title
                 FROM games g
                 LEFT JOIN game_artwork cover ON cover.game_id = g.id AND cover.slot = 'cover'
                 LEFT JOIN game_artwork background ON background.game_id = g.id AND background.slot = 'background'
@@ -114,6 +114,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
                 {
                     Id = id,
                     Title = reader.GetString(1),
+                    SortTitle = reader.IsDBNull(12) ? null : reader.GetString(12),
                     ReleaseDate = SqliteJson.ParseDate(reader.IsDBNull(2) ? null : reader.GetString(2)),
                     Artwork = new Artwork(
                         reader.IsDBNull(3) ? null : reader.GetString(3),
@@ -258,8 +259,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
         }
     }
 
-    private static CopyFormat? ParseFormat(string? value)
-        => Enum.TryParse<CopyFormat>(value, true, out var parsed) ? parsed : null;
+    private static string? ParseFormat(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
 
     private static Game ToGame(string sourceId, ImportedTitle title)
     {
@@ -299,6 +299,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
     {
         public required Guid Id { get; init; }
         public required string Title { get; init; }
+        public string? SortTitle { get; init; }
         public List<string> Developers { get; set; } = [];
         public List<string> Publishers { get; set; } = [];
         public List<string> Genres { get; set; } = [];
@@ -317,6 +318,7 @@ public sealed partial class SqliteGameRepository(NimbiDb db) : IGameRepository
         {
             Id = Id,
             Title = Title,
+            SortTitle = SortTitle,
             Developers = Developers,
             Publishers = Publishers,
             Genres = Genres,

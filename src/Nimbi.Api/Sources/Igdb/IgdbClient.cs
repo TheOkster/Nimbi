@@ -33,7 +33,8 @@ internal sealed class IgdbClient(IHttpClientFactory clients, ProviderCredentials
     public const string GameFields = "id,name,summary,first_release_date,total_rating,genres.name,platforms.name,"
         + "cover.image_id,artworks.image_id,screenshots.image_id,involved_companies.company.name,"
         + "involved_companies.developer,involved_companies.publisher";
-    public const string XboxGameFields = GameFields + ",alternative_names.name," + XboxReleaseFields;
+    public const string MatchingGameFields = GameFields + ",alternative_names.name," + XboxReleaseFields;
+    public const string XboxGameFields = MatchingGameFields;
     public const string XboxReleaseFields = "release_dates.date,release_dates.platform.name";
 
     public async Task<T> QueryAsync<T>(string path, string query, CancellationToken cancellationToken)

@@ -260,6 +260,10 @@ app.MapGet("/api/games/{id:guid}", async (
 
 app.MapGet("/api/catalog", (ILibraryCatalog catalog) => Results.Ok(catalog.Snapshot));
 
+app.MapPost("/api/catalog/metadata/{kind}", async (string kind, CreateCatalogItemRequest body,
+    ILibraryCatalog catalog, CancellationToken cancellationToken) => await AddCatalogItemAsync(
+        () => catalog.AddMetadataAsync(kind, body, cancellationToken), item => $"/api/catalog/metadata/{kind}/{item.Id}"));
+
 app.MapPost("/api/catalog/platforms", async (
     CreateCatalogItemRequest body,
     ILibraryCatalog catalog,

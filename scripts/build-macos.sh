@@ -30,6 +30,24 @@ mkdir -p "$CONTENTS/MacOS" "$CONTENTS/Resources"
 cp -R "$PUBLISH_DIR/." "$CONTENTS/MacOS/"
 cp "$PROJECT_ROOT/src/Nimbi.Desktop/Assets/Nimbi.icns" "$CONTENTS/Resources/Nimbi.icns"
 
+# Place data in Resources; keep relative links for the .NET host's published paths.
+mkdir -p "$CONTENTS/Resources/runtime-data"
+for directory in wwwroot Data; do
+  if [[ -d "$CONTENTS/MacOS/$directory" ]]; then
+    mv "$CONTENTS/MacOS/$directory" "$CONTENTS/Resources/$directory"
+    ln -s "../Resources/$directory" "$CONTENTS/MacOS/$directory"
+  fi
+done
+while IFS= read -r -d '' item; do
+  [[ "$item" == *.dll ]] && continue
+  if ! file -b "$item" | grep -q 'Mach-O'; then
+    name="${item##*/}"
+    mv "$item" "$CONTENTS/Resources/runtime-data/$name"
+    ln -s "../Resources/runtime-data/$name" "$item"
+  fi
+done < <(find "$CONTENTS/MacOS" -maxdepth 1 -type f -print0)
+
+
 cat > "$CONTENTS/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -71,18 +89,26 @@ if [[ "$SIGNING_IDENTITY" =~ ^[[:xdigit:]]{40}$ ]]; then
   fi
   SIGNING_IDENTITY="$IDENTITY_NAME"
 fi
+# Sign independent files concurrently, then sign enclosing bundles in depth order.
+# Keep the list in staging so discovery failures stop the build before signing.
+SIGNING_JOBS="${NIMBI_SIGNING_JOBS:-4}"
+if [[ ! "$SIGNING_JOBS" =~ ^[1-9][0-9]*$ ]] || (( SIGNING_JOBS > 32 )); then
+  echo "NIMBI_SIGNING_JOBS must be an integer from 1 to 32." >&2
+  exit 1
+fi
+find "$CONTENTS" -type f -print0 > "$STAGING/files.list"
+: > "$STAGING/signing.list"
 while IFS= read -r -d '' native; do
   [[ "$native" == "$CONTENTS/MacOS/Nimbi" ]] && continue
-  if file -b "$native" | grep -q 'Mach-O'; then
-    codesign --force --sign "$SIGNING_IDENTITY" "$native"
+  # Managed assemblies are generic code objects; sign them once even if a
+  # future publish produces a Mach-O assembly.
+  if [[ "$native" == *.dll ]] || file -b "$native" | grep -q 'Mach-O'; then
+    printf '%s\0' "$native" >> "$STAGING/signing.list"
   fi
-done < <(find "$CONTENTS" -type f -print0)
-
-# .NET assemblies are generic code objects rather than Mach-O binaries. Sign
-# them individually so deep strict verification can validate the whole bundle.
-while IFS= read -r -d '' assembly; do
-  codesign --force --sign "$SIGNING_IDENTITY" "$assembly"
-done < <(find "$CONTENTS" -type f -name '*.dll' -print0)
+done < "$STAGING/files.list"
+signing_started=$SECONDS
+xargs -0 -n 1 -P "$SIGNING_JOBS" codesign --force --sign "$SIGNING_IDENTITY" < "$STAGING/signing.list"
+printf 'Signed independent files in %s seconds (%s workers).\n' "$((SECONDS - signing_started))" "$SIGNING_JOBS"
 
 while IFS= read -r -d '' nested_bundle; do
   codesign --force --sign "$SIGNING_IDENTITY" "$nested_bundle"
@@ -90,8 +116,10 @@ done < <(find "$CONTENTS" -depth -type d \
   \( -name '*.app' -o -name '*.appex' -o -name '*.framework' -o -name '*.xpc' -o -name '*.bundle' -o -name '*.plugin' \) \
   -print0)
 
-codesign --force --deep --sign "$SIGNING_IDENTITY" "$STAGED_APP"
+codesign --force --sign "$SIGNING_IDENTITY" "$STAGED_APP"
+verify_started=$SECONDS
 codesign --verify --deep --strict "$STAGED_APP"
+printf 'Verified app signature in %s seconds.\n' "$((SECONDS - verify_started))"
 rm -rf -- "$APP"
 mv "$STAGED_APP" "$APP"
 

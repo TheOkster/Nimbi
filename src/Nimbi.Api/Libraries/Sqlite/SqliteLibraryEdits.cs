@@ -5,10 +5,21 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 public sealed partial class SqliteGameRepository
 {
+    public bool EditPlaytime(Guid id, EditGamePlaytime request)
+    {
+        if (request.PlaytimeSeconds is < 0) throw new ArgumentException("Playtime cannot be negative.");
+        if (request.PlaytimeSeconds is not null && request.AdjustmentSeconds is not null)
+            throw new ArgumentException("Choose a fixed playtime or an adjustment.");
+        return Write((connection, tx) => Execute(connection, tx, """
+            UPDATE games SET metadata_json = json_set(COALESCE(metadata_json, '{}'),
+                '$.manualPlaytimeSeconds', $playtime, '$.playtimeAdjustmentSeconds', $adjustment)
+            WHERE id=$id;
+            """, ("$id", id), ("$playtime", request.PlaytimeSeconds), ("$adjustment", request.AdjustmentSeconds)) > 0);
+    }
+
     public Guid CreateManual(CreateManualGame request)
     {
         if (string.IsNullOrWhiteSpace(request.Title)) throw new ArgumentException("A title is required.");
-        if (request.Format is { } format) ValidateFormat(format);
         var id = Guid.NewGuid();
         return Write((connection, tx) =>
         {
@@ -34,7 +45,6 @@ public sealed partial class SqliteGameRepository
 
     public bool EditDetails(Guid id, EditGameDetails request)
     {
-        if (request.Format is { } format) ValidateFormat(format);
         var platforms = request.PlatformIds?.Select(RequireId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (platforms is { Length: 0 }) throw new ArgumentException("Select at least one platform.");
         var platformData = platforms is null ? null : System.Text.Json.JsonSerializer.Serialize(platforms);
@@ -52,8 +62,8 @@ public sealed partial class SqliteGameRepository
                 ("$format", request.Format?.ToString()), ("$copy", request.CopyId), ("$game", id)) == 0)
                 return false;
 
-            if (Execute(connection, tx, "UPDATE games SET status_id=$status, category=$category WHERE id=$id;",
-                ("$status", RequireId(request.StatusId)), ("$category", Category(request.Category)), ("$id", id)) == 0)
+            if (Execute(connection, tx, "UPDATE games SET status_id=$status, category=$category, sort_title=$sortTitle WHERE id=$id;",
+                ("$status", RequireId(request.StatusId)), ("$category", Category(request.Category)), ("$sortTitle", Clean(request.SortTitle)), ("$id", id)) == 0)
                 return false;
             SqliteNamedEntities.ReplaceGameTags(connection, tx, id, request.Tags ?? []);
             return true;
@@ -106,8 +116,4 @@ public sealed partial class SqliteGameRepository
     private static string? Clean(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static string Category(string? value) => Clean(value) ?? "Uncategorized";
     private static string RequireId(string? value) => Clean(value) ?? throw new ArgumentException("A catalog ID is required.");
-    private static void ValidateFormat(CopyFormat format)
-    {
-        if (!Enum.IsDefined(format)) throw new ArgumentException("Invalid copy format.");
-    }
 }

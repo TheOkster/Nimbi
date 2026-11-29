@@ -5,7 +5,7 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 internal static class SqliteMigrations
 {
-    internal const int CurrentVersion = 16;
+    internal const int CurrentVersion = 17;
 
     internal static void Apply(SqliteConnection connection)
     {
@@ -222,6 +222,13 @@ internal static class SqliteMigrations
                 """;
             command.ExecuteNonQuery();
             version = 16;
+        }
+
+        if (version == 16)
+        {
+            command.CommandText = "ALTER TABLE games ADD COLUMN sort_title TEXT;";
+            command.ExecuteNonQuery();
+            version = 17;
         }
 
         command.CommandText = """

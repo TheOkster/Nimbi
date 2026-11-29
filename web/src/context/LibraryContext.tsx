@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useNotifications } from "./NotificationsContext";
 import { api } from "../api/client";
 import type { LibraryCatalog, LibraryGame } from "../types";
 
@@ -16,8 +17,10 @@ type LibraryContextValue = {
 const LibraryContext = createContext<LibraryContextValue | null>(null);
 
 export function LibraryProvider({ children }: { children: ReactNode }) {
+  const { addNotification } = useNotifications();
+  const seenSyncs = useRef<Record<string, string>>({});
   const [games, setGames] = useState<LibraryGame[]>([]);
-  const [catalog, setCatalog] = useState<LibraryCatalog>({ platforms: [], sources: [], storefronts: [], statuses: [] });
+  const [catalog, setCatalog] = useState<LibraryCatalog>({ platforms: [], sources: [], storefronts: [], statuses: [], formats: [], tags: [], categories: [] });
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [libraryRevision, setLibraryRevision] = useState(0);
@@ -55,6 +58,11 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         if (controller.signal.aborted) return;
         setGogActivitySyncing(gogActivitySyncing);
         setProviderSyncs(providerSyncs);
+        for (const [provider, sync] of Object.entries(providerSyncs)) {
+          if (sync.state === "failed" && seenSyncs.current[provider] !== sync.changedAt)
+            addNotification({ kind: "system", title: `${provider} sync failed`, message: sync.message ?? "Check the integration logs for details." });
+          seenSyncs.current[provider] = sync.changedAt;
+        }
         if (currentRevision !== lastRevision) {
           lastRevision = currentRevision;
           setLibraryRevision(currentRevision);
@@ -67,7 +75,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [reload]);
+  }, [reload, addNotification]);
 
   return <LibraryContext.Provider value={{ games, catalog, ready, loadError, reload, libraryRevision, gogActivitySyncing, providerSyncs }}>
     {children}

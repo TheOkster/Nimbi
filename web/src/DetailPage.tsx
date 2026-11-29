@@ -57,6 +57,15 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
   const { catalog, reload } = useLibrary();
   const status = libraryStatus(catalog, game.statusId);
   const steamId = providerGameId(game, "steam")?.externalId;
+  const storeLinks = useMemo(() => [...new Map([...game.storeCopies.flatMap((copy) => {
+    if (copy.sourceId === "steam" && copy.externalId && /^\d+$/.test(copy.externalId))
+      return [{ label: "Steam", url: `https://store.steampowered.com/app/${encodeURIComponent(copy.externalId)}/` }];
+    const productId = copy.providerData.xboxProductId;
+    if (copy.sourceId === "xbox" && typeof productId === "string" && /^[A-Za-z0-9.-]+$/.test(productId))
+      return [{ label: "Xbox Store", url: `https://www.xbox.com/games/store/${encodeURIComponent(productId)}` }];
+    return [];
+  }), ...(game.igdbStoreLinks ?? []).map(({ store, url }) => ({ label: store, url }))]
+    .map(link => [link.url, link] as const)).values()], [game.storeCopies, game.igdbStoreLinks]);
   const { reportError } = useErrors();
   const { goToLibrary } = useRoute();
   const storefrontLabel = catalog.storefronts.find(({ id }) => id === game.storefrontId)?.label ?? game.storefrontId;
@@ -175,7 +184,8 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
             <div className="details-grid">
               <div className="details-primary">
                 <GameActivityPanel game={game} statusLabel={status.label} sourceLabel={providerLabel(game.source)}
-                  achievementMetric={achievementMetric} onAchievements={() => setDetailView("achievements")} />
+                  achievementMetric={achievementMetric} onAchievements={() => setDetailView("achievements")}
+                  saving={saving} saveChanges={saveChanges} />
 
                 <section className="glass-panel synopsis-panel">
                   <header>
@@ -302,11 +312,11 @@ export default function DetailPage({ game, refresh }: { game: LibraryGame; refre
                     <Info label="Last provider sync" value={displayLibraryDate(sourceConnection?.lastSyncedAt ?? storeConnection?.lastSyncedAt)} />
                     <Info label="Achievement source" value={achievements.length ? providerLabel(game.source) : "Unavailable"} />
                   </dl>
-                  {steamId && (
-                    <button className="source-link" onClick={() => openExternal(`https://store.steampowered.com/app/${encodeURIComponent(steamId)}/`)}>
-                      Open Steam store page <Icon name="external" />
+                  {storeLinks.map(({ label, url }) => (
+                    <button key={url} className="source-link" onClick={() => openExternal(url)}>
+                      Open {label} store page <Icon name="external" />
                     </button>
-                  )}
+                  ))}
                 </section>
               </div>
             </div>

@@ -61,7 +61,7 @@ Build a self-contained `Nimbi.app` for the current Mac architecture:
 open artifacts/Nimbi.app
 ```
 
-To reuse the same Apple Development signing identity across local builds, pass its name or fingerprint as `NIMBI_SIGNING_IDENTITY`. Run `security find-identity -v -p codesigning` to list the identities available on your Mac.
+To reuse the same Apple Development signing identity across local builds, pass its name or fingerprint as `NIMBI_SIGNING_IDENTITY`. Run `security find-identity -v -p codesigning` to list the identities available on your Mac. Independent files are signed in parallel using four workers by default; set `NIMBI_SIGNING_JOBS` to a value from 1 to 32 to change the concurrency. The build prints signing and signature verification times.
 
 Desktop data is stored in `~/Library/Application Support/Nimbi`. When first launched from a repository checkout, the desktop host uses SQLite's backup API to copy an existing development library if the desktop database does not exist. Set `NIMBI_DATA_DIR` to use a different data directory. Building the app only creates the bundle.
 
@@ -112,6 +112,8 @@ On macOS, Nimbi saves the refresh token in Keychain. **Sign in with NPSSO** lets
 ## Xbox
 
 In **Settings → Xbox**, sign in with the Microsoft account used for Xbox. Nimbi imports games in your Xbox play history and syncs playtime. When Xbox reports multiple console generations, Nimbi shows the ones with release records in the matched IGDB entry. Without release data, it shows the oldest reported console. PC stays listed whenever Xbox reports it. Manual platform edits take precedence. Select **Sync library** to refresh Xbox device tags. Games with no confirmed Microsoft Store purchase remain Unspecified for format. Xbox and IGDB metadata logs are available through **Open integration logs** in Xbox settings at `~/Library/Application Support/Nimbi/logs/integrations.jsonl` (under `NIMBI_DATA_DIR/logs` if configured).
+
+IGDB metadata enrichment also saves available store links for matched games, including previously enriched games when automatic enrichment runs. Store-link lookup stages, counts, and failures are recorded in the same integration log.
 
 ## Amazon Games
 

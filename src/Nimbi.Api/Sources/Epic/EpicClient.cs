@@ -116,12 +116,18 @@ internal sealed partial class EpicClient(HttpClient http) : IStoreAccountClient
             foreach (var asset in batch)
             {
                 if (!items.TryGetValue(asset.CatalogItemId!, out var item) || !IsGame(item)) continue;
+                var providerData = new Dictionary<string, JsonElement>
+                {
+                    ["epicCatalogItemId"] = JsonSerializer.SerializeToElement(asset.CatalogItemId),
+                    ["epicNamespace"] = JsonSerializer.SerializeToElement(asset.Namespace)
+                };
                 games.Add(new(string.IsNullOrWhiteSpace(item.Title) ? asset.AppName! : item.Title.Trim(),
                     Names(item.Developer), Names(item.Seller?.Name), [], null,
                     new Artwork(Image(item, "DieselGameBoxTall", "OfferImageTall", "Thumbnail"),
                         Image(item, "DieselStoreFrontWide", "OfferImageWide", "Featured")),
                     new("pc", "epic-games-store", CopyFormat.Digital, playtime.GetValueOrDefault(asset.AppName!),
-                        null, DateTimeOffset.UtcNow, $"{asset.Namespace}:{asset.AppName}", null, null, null, hasPlaytime)));
+                        null, DateTimeOffset.UtcNow, $"{asset.Namespace}:{asset.AppName}", null, null, null, hasPlaytime,
+                        providerData)));
             }
         }
         return games;

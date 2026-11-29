@@ -14,10 +14,11 @@ public sealed record FilterOption(string Id, string Label);
 
 public sealed record AchievementProgress(int Unlocked, int Total);
 
-public sealed record CreateManualGame(string Title, string PlatformId, string StorefrontId, CopyFormat? Format, string? CoverUrl);
+public sealed record CreateManualGame(string Title, string PlatformId, string StorefrontId, string? Format, string? CoverUrl);
 public sealed record EditGameDetails(string StatusId, string? Category, IReadOnlyList<string>? Tags,
-    Guid? CopyId, string? PlatformId, string StorefrontId, CopyFormat? Format, IReadOnlyList<string>? PlatformIds = null);
+    Guid? CopyId, string? PlatformId, string StorefrontId, string? Format, IReadOnlyList<string>? PlatformIds = null, string? SortTitle = null);
 public sealed record EditGamePersonal(string? Notes, int? Rating);
+public sealed record EditGamePlaytime(long? PlaytimeSeconds, long? AdjustmentSeconds = null);
 public sealed record CategorizeGames(IReadOnlyList<Guid> GameIds, string? Category);
 
 public sealed record GameCopyDto(
@@ -27,7 +28,7 @@ public sealed record GameCopyDto(
     PlatformCatalogItem Platform,
     IReadOnlyList<PlatformCatalogItem> Platforms,
     CatalogItem Storefront,
-    CopyFormat? Format,
+    string? Format,
     long PlaytimeSeconds,
     DateTimeOffset? LastPlayed,
     DateTimeOffset AddedAt,
@@ -39,6 +40,7 @@ public sealed record GameCopyDto(
 public sealed record GameSummary(
     Guid Id,
     string Title,
+    string? SortTitle,
     Artwork Artwork,
     CompletionStatus Status,
     IReadOnlyList<string> Developers,
@@ -49,12 +51,14 @@ public sealed record GameSummary(
     DateTimeOffset? LastPlayed,
     DateTimeOffset? AddedAt,
     string Category,
+    IReadOnlyList<string> Tags,
     AchievementProgress? Achievements,
     IReadOnlyList<GameCopyDto> Copies);
 
 public sealed record GameDetails(
     Guid Id,
     string Title,
+    string? SortTitle,
     Artwork Artwork,
     CompletionStatus Status,
     IReadOnlyList<string> Developers,

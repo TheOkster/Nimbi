@@ -6,14 +6,14 @@ import { NotificationsProvider } from "./NotificationsContext";
 
 export function AppProviders({ children }: { children: ReactNode }) {
   return (
-    <ErrorProvider>
-      <NotificationsProvider>
+    <NotificationsProvider>
+      <ErrorProvider>
         <LibraryProvider>
           <ConnectionsProvider>
             {children}
           </ConnectionsProvider>
         </LibraryProvider>
-      </NotificationsProvider>
-    </ErrorProvider>
+      </ErrorProvider>
+    </NotificationsProvider>
   );
 }

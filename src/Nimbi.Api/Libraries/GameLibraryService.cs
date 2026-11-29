@@ -50,7 +50,7 @@ public sealed class GameLibraryService(
 
         filtered = query.Sort switch
         {
-            LibrarySort.Title => filtered.OrderBy(game => game.Title, StringComparer.OrdinalIgnoreCase),
+            LibrarySort.Title => filtered.OrderBy(game => game.SortTitle ?? game.Title, StringComparer.OrdinalIgnoreCase).ThenBy(game => game.Title, StringComparer.OrdinalIgnoreCase),
             LibrarySort.Playtime => filtered.OrderByDescending(game => game.PlaytimeSeconds),
             LibrarySort.LastPlayed => filtered.OrderByDescending(game => game.LastPlayed ?? DateTimeOffset.MinValue),
             _ => filtered.OrderByDescending(game => game.AddedAt ?? DateTimeOffset.MinValue)
@@ -96,7 +96,7 @@ public sealed class GameLibraryService(
                 return true;
             }
 
-            if (Enum.TryParse<CopyFormat>(format, true, out var parsed) && copy.Format == parsed)
+            if (string.Equals(copy.Format, format, StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
@@ -114,11 +114,8 @@ public sealed class GameLibraryService(
             .OrderBy(item => item.SortOrder)
             .Select(item => new FilterOption(item.Id, item.Label))
             .ToList(),
-        [
-            new FilterOption("Digital", "Digital"),
-            new FilterOption("Physical", "Physical"),
-            new FilterOption("unknown", "Unknown")
-        ],
+        catalog.Formats.Select(item => new FilterOption(item.Label, item.Label))
+            .Append(new FilterOption("unknown", "Unknown")).ToList(),
         catalog.Statuses
             .OrderBy(status => status.SortOrder)
             .Select(status => new FilterOption(status.Id, status.Label))
@@ -127,6 +124,7 @@ public sealed class GameLibraryService(
     private GameSummary ToSummary(Game game) => new(
         game.Id,
         game.Title,
+        game.SortTitle,
         EffectiveArtwork(game),
         catalog.Status(game.User.StatusId),
         game.Developers,
@@ -137,6 +135,7 @@ public sealed class GameLibraryService(
         game.LastPlayed,
         game.AddedAt,
         game.User.Category,
+        game.User.Tags,
         AggregateAchievements(game),
         game.Copies
             .OrderByDescending(copy => copy.LastPlayed ?? DateTimeOffset.MinValue)
@@ -155,6 +154,7 @@ public sealed class GameLibraryService(
         return new GameDetails(
             game.Id,
             game.Title,
+            game.SortTitle,
             EffectiveArtwork(game),
             catalog.Status(game.User.StatusId),
             game.Developers,

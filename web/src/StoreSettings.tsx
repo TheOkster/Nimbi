@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { api, type AccountStore } from "./api/client";
 import { useConnections } from "./context/ConnectionsContext";
+import { useNotifications } from "./context/NotificationsContext";
 import { useLibrary } from "./context/LibraryContext";
 
 import { desktopSignIn, forgetHumbleSignIn, forgetBattleNetSignIn, hasDesktopSignIn, openDesktopSignInPage, openIntegrationLogs } from "./lib/desktopSignIn";
@@ -12,6 +13,7 @@ export default function StoreSettings({ provider, label, signInUrl, librarySync 
   signInUrl: string;
   librarySync: boolean;
 }) {
+  const { addNotification, setActivity } = useNotifications();
   const { stores, reload: reloadConnections } = useConnections();
   const status = stores[provider];
   const { reload: reloadLibrary, gogActivitySyncing } = useLibrary();
@@ -25,6 +27,7 @@ export default function StoreSettings({ provider, label, signInUrl, librarySync 
   async function run(action: "connect" | "connect-native" | "sync" | "disconnect") {
     if (busy) return;
     setBusy(true);
+    setActivity(`store-${provider}`, { title: `${label} ${action === "disconnect" ? "disconnect" : "library sync"}`, message: "In progress" });
     setMessage("");
     setError("");
     try {
@@ -51,7 +54,9 @@ export default function StoreSettings({ provider, label, signInUrl, librarySync 
       setReconnect(false);
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
+      addNotification({ kind: "system", title: `${label} operation failed`, message: "Check the provider settings and integration logs for details." });
     } finally {
+      setActivity(`store-${provider}`, null);
       setCode("");
       await reloadConnections();
       setBusy(false);

@@ -12,6 +12,7 @@ public interface ILibraryCatalog
     IReadOnlyList<CatalogItem> Sources { get; }
     IReadOnlyList<CatalogItem> Storefronts { get; }
     IReadOnlyList<CompletionStatus> Statuses { get; }
+    IReadOnlyList<CatalogItem> Formats { get; }
     CatalogSnapshot Snapshot { get; }
 
     PlatformCatalogItem Platform(string id);
@@ -23,6 +24,7 @@ public interface ILibraryCatalog
     Task<CatalogItem> AddSourceAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken);
     Task<CatalogItem> AddStorefrontAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken);
     Task<CompletionStatus> AddStatusAsync(CreateCompletionStatusRequest request, CancellationToken cancellationToken);
+    Task<CatalogItem> AddMetadataAsync(string kind, CreateCatalogItemRequest request, CancellationToken cancellationToken);
 }
 
 public sealed class LibraryCatalog : ILibraryCatalog
@@ -35,12 +37,17 @@ public sealed class LibraryCatalog : ILibraryCatalog
     {
         _store = store;
         _snapshot = store.LoadAsync(CancellationToken.None).GetAwaiter().GetResult();
+        _snapshot = _snapshot with { Formats = new[] {
+            new CatalogItem("Digital", "Digital", "DIG", null, 0, true),
+            new CatalogItem("Physical", "Physical", "PHY", null, 1, true)
+        }.Concat(_snapshot.Formats).ToArray() };
     }
 
     public IReadOnlyList<PlatformCatalogItem> Platforms => Snapshot.Platforms;
     public IReadOnlyList<CatalogItem> Sources => Snapshot.Sources;
     public IReadOnlyList<CatalogItem> Storefronts => Snapshot.Storefronts;
     public IReadOnlyList<CompletionStatus> Statuses => Snapshot.Statuses;
+    public IReadOnlyList<CatalogItem> Formats => Snapshot.Formats;
 
     public CatalogSnapshot Snapshot
     {
@@ -92,6 +99,14 @@ public sealed class LibraryCatalog : ILibraryCatalog
 
     public Task<CatalogItem> AddStorefrontAsync(CreateCatalogItemRequest request, CancellationToken cancellationToken)
         => AddItemAsync(request, current => current.Storefronts, (current, items) => current with { Storefronts = items }, cancellationToken);
+
+    public Task<CatalogItem> AddMetadataAsync(string kind, CreateCatalogItemRequest request, CancellationToken cancellationToken) => kind switch
+    {
+        "formats" => AddItemAsync(request, current => current.Formats, (current, items) => current with { Formats = items }, cancellationToken),
+        "tags" => AddItemAsync(request, current => current.Tags, (current, items) => current with { Tags = items }, cancellationToken),
+        "categories" => AddItemAsync(request, current => current.Categories, (current, items) => current with { Categories = items }, cancellationToken),
+        _ => throw new ArgumentException("Unknown metadata type.")
+    };
 
     public async Task<CompletionStatus> AddStatusAsync(
         CreateCompletionStatusRequest request,
@@ -153,7 +168,10 @@ public sealed class LibraryCatalog : ILibraryCatalog
                 Platforms = _snapshot.Platforms.Where(item => !item.BuiltIn).ToList(),
                 Sources = _snapshot.Sources.Where(item => !item.BuiltIn).ToList(),
                 Storefronts = _snapshot.Storefronts.Where(item => !item.BuiltIn).ToList(),
-                Statuses = _snapshot.Statuses.Where(item => !item.BuiltIn).ToList()
+                Statuses = _snapshot.Statuses.Where(item => !item.BuiltIn).ToList(),
+                Formats = _snapshot.Formats.Where(item => !item.BuiltIn).ToList(),
+                Tags = _snapshot.Tags.Where(item => !item.BuiltIn).ToList(),
+                Categories = _snapshot.Categories.Where(item => !item.BuiltIn).ToList()
             };
         }
 

@@ -5,6 +5,20 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 public sealed partial class SqliteGameRepository
 {
+    public bool SetIgdbMatch(Guid id, int? igdbId) => Write((connection, tx) => Execute(connection, tx, """
+        UPDATE games SET metadata_json = json_set(COALESCE(metadata_json, '{}'),
+            '$.igdbId', $igdbId, '$.igdbMetadataComplete', json('false'), '$.igdbRating', NULL,
+            '$.igdbStoreLinks', NULL, '$.igdbXboxReleasePlatforms', NULL, '$.igdbAutoLookupAt', NULL)
+        WHERE id=$id;
+        """, ("$id", id), ("$igdbId", igdbId)) > 0);
+
+    public bool ApplyIgdbStoreLinks(Guid id, int igdbId, IReadOnlyList<StoreLink> links) =>
+        Write((connection, tx) => Execute(connection, tx, """
+            UPDATE games SET metadata_json = json_set(metadata_json, '$.igdbStoreLinks', json($links))
+            WHERE id=$id AND json_extract(metadata_json, '$.igdbId')=$igdbId
+                AND json_extract(metadata_json, '$.igdbStoreLinks') IS NULL;
+            """, ("$id", id), ("$igdbId", igdbId), ("$links", JsonSerializer.Serialize(links, SqliteJson.Options))) > 0);
+
     public bool ApplyIgdbMetadata(Guid id, int igdbId, double? rating, GameMetadataPatch patch,
         IReadOnlyList<string>? xboxReleasePlatforms = null) =>
         ApplyMetadata(id, patch, game =>

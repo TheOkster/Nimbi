@@ -23,16 +23,13 @@ internal sealed partial class IgdbEnricher(IgdbClient client, IGameRepository li
         {
             cancellationToken.ThrowIfCancellationRequested();
             var game = await library.GetAsync(id, cancellationToken);
-            if (game is null || (game.Metadata?.IgdbMetadataComplete == true && !NeedsXboxReleasePlatforms(game)) ||
+            if (game is null || (game.Metadata?.IgdbMetadataComplete == true && !NeedsXboxReleasePlatforms(game) && game.Metadata.IgdbStoreLinks is not null) ||
                 (automaticRetryBefore is { } cutoff && !IgdbAutoEnrichment.ShouldEnrich(game, cutoff))) skipped++;
             else pending.Add(game);
         }
         if (pending.Count == 0) return new(0, skipped, []);
 
-        var xboxCount = pending.Count(HasXboxCopy);
-        var attempt = xboxCount > 0
-            ? diagnostics.Start("igdb", automaticRetryBefore is null ? "xbox_metadata_manual" : "xbox_metadata_automatic")
-            : null;
+        var attempt = diagnostics.Start("igdb", automaticRetryBefore is null ? "metadata_manual" : "metadata_automatic");
         try
         {
             return await EnrichPendingAsync(pending, skipped, automaticRetryBefore, attempt, cancellationToken);
@@ -66,6 +63,23 @@ internal sealed partial class IgdbEnricher(IgdbClient client, IGameRepository li
         var matches = await MatchGamesAsync(pending, cancellationToken);
         attempt?.Record("responses_parsed", matches.Count == 0 ? "no_confident_matches" : null,
             read: matches.Count, total: pending.Count);
+        var storeRecords = new List<IgdbStoreRecord>();
+        var matchIds = matches.Where(pair => pair.Game.Metadata?.IgdbStoreLinks is null)
+            .Select(pair => pair.Match.Id).Distinct().ToArray();
+        if (matchIds.Length > 0)
+        {
+            attempt?.Record("store_links_request_started", total: matchIds.Length);
+            for (var offset = 0; ; offset += 500)
+            {
+                var page = await client.QueryAsync<IgdbStoreRecord[]>("external_games",
+                    $"fields game,uid,url; where game = ({string.Join(",", matchIds)}); limit 500; offset {offset};", cancellationToken);
+                storeRecords.AddRange(page);
+                if (page.Length < 500) break;
+                if (offset >= 9500) throw new IgdbException("IGDB returned too many external records.", 502);
+            }
+            attempt?.Record("store_links_parsed", storeRecords.Count == 0 ? "empty" : null,
+                read: storeRecords.Count, total: matchIds.Length);
+        }
         // Do not hold a write transaction across network requests.
         var enriched = 0;
         var withConsoleReleases = 0;
@@ -75,8 +89,11 @@ internal sealed partial class IgdbEnricher(IgdbClient client, IGameRepository li
             var xboxPlatforms = HasXboxCopy(game) ? XboxReleasePlatformIds(match) : null;
             if (xboxPlatforms is { Length: > 0 }) withConsoleReleases++;
             var updated = game.Metadata?.IgdbMetadataComplete == true
-                ? library.ApplyIgdbXboxReleasePlatforms(game.Id, match.Id, xboxPlatforms ?? [])
+                ? NeedsXboxReleasePlatforms(game) && library.ApplyIgdbXboxReleasePlatforms(game.Id, match.Id, xboxPlatforms ?? [])
                 : library.ApplyIgdbMetadata(game.Id, match.Id, match.TotalRating, ToPatch(match), xboxPlatforms);
+            if (game.Metadata?.IgdbStoreLinks is null)
+                updated |= library.ApplyIgdbStoreLinks(game.Id, match.Id, storeRecords.Where(record => record.Game == match.Id)
+                    .Select(ToStoreLink).OfType<StoreLink>().DistinctBy(link => link.Url).ToArray());
             if (updated) enriched++;
             else skipped++;
         }
@@ -98,12 +115,23 @@ internal sealed partial class IgdbEnricher(IgdbClient client, IGameRepository li
         return urls.Distinct().Select(url => new ArtworkCandidate(url, url)).ToArray();
     }
 
+    public sealed record MatchOption(int Id, string Name, int? Year, string[] Platforms, string? CoverUrl);
+
+    public async Task<IReadOnlyList<MatchOption>> SearchMatchesAsync(Game game, CancellationToken cancellationToken)
+    {
+        var results = await client.QueryAsync<IgdbGame[]>("games",
+            $"search {Quote(XboxSearchTitle(game.Title))}; fields {IgdbClient.MatchingGameFields}; limit 30;", cancellationToken);
+        return results.Where(item => item.Id > 0).DistinctBy(item => item.Id)
+            .Select(item => new MatchOption(item.Id, item.Name, ReleaseDate(item.FirstReleaseDate)?.Year,
+                (item.Platforms ?? []).Select(platform => platform.Name).ToArray(), Image(item.Cover, "cover_big"))).ToArray();
+    }
+
     private async Task<List<(Game Game, IgdbGame Match)>> MatchGamesAsync(
         IReadOnlyList<Game> games, CancellationToken cancellationToken)
     {
         var knownIds = games.Select(game => game.Metadata?.IgdbId ?? 0)
             .Where(id => id > 0).Distinct().ToArray();
-        var fields = games.Any(HasXboxCopy) ? IgdbClient.XboxGameFields : IgdbClient.GameFields;
+        var fields = IgdbClient.MatchingGameFields;
         var known = knownIds.Length == 0 ? [] : await client.QueryAsync<IgdbGame[]>("games",
             $"fields {fields}; where id = ({string.Join(",", knownIds)}); limit {knownIds.Length};",
             cancellationToken);
@@ -133,11 +161,11 @@ internal sealed partial class IgdbEnricher(IgdbClient client, IGameRepository li
                 if (match is null && candidates.Length == 0)
                 {
                     var xbox = HasXboxCopy(game);
-                    var title = xbox ? XboxSearchTitle(game.Title) : game.Title;
-                    var searchFields = xbox ? IgdbClient.XboxGameFields : IgdbClient.GameFields;
+                    var title = XboxSearchTitle(game.Title);
+                    var searchFields = IgdbClient.MatchingGameFields;
                     var results = await client.QueryAsync<IgdbGame[]>("games",
                         $"search {Quote(title)}; fields {searchFields}; limit 30;", cancellationToken);
-                    match = xbox ? MatchXboxTitle(game, results) : MatchTitle(game, results);
+                    match = xbox ? MatchXboxTitle(game, results) : MatchTitle(game, results) ?? MatchFuzzyTitle(game, results, false);
                 }
             }
 
@@ -223,6 +251,28 @@ internal sealed partial class IgdbEnricher(IgdbClient client, IGameRepository li
     }
 
     private sealed record IgdbExternalGame(string Uid, IgdbGame? Game);
+    private sealed record IgdbStoreRecord(int Game, string? Uid, string? Url);
+
+    private static StoreLink? ToStoreLink(IgdbStoreRecord record)
+    {
+        if (!Uri.TryCreate(record.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            uri.UserInfo.Length != 0 || !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return null;
+        var store = uri.Host.ToLowerInvariant() switch
+        {
+            "store.steampowered.com" => "Steam",
+            "www.gog.com" or "gog.com" => "GOG",
+            "store.epicgames.com" => "Epic Games Store",
+            "store.playstation.com" => "PlayStation Store",
+            "www.xbox.com" or "xbox.com" or "www.microsoft.com" => "Xbox Store",
+            "www.nintendo.com" or "ec.nintendo.com" => "Nintendo eShop",
+            "store.ubisoft.com" => "Ubisoft Store",
+            "www.ea.com" => "EA",
+            "shop.battle.net" => "Battle.net",
+            "www.humblebundle.com" => "Humble Store",
+            _ => null
+        };
+        return store is null ? null : new StoreLink(store, uri.AbsoluteUri, record.Uid);
+    }
     private sealed record IgdbGame(int Id, string Name, string? Summary, long? FirstReleaseDate, double? TotalRating,
         IgdbName[]? Genres, IgdbName[]? Platforms, IgdbImage? Cover, IgdbImage[]? Artworks,
         IgdbImage[]? Screenshots, IgdbCompany[]? InvolvedCompanies, IgdbName[]? AlternativeNames,

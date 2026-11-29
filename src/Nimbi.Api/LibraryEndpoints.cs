@@ -20,6 +20,8 @@ internal static class LibraryEndpoints
             Write(() => Result(repository.EditDetails(id, request))));
         games.MapPut("/{id:guid}/personal", (Guid id, EditGamePersonal request, IGameRepository repository) =>
             Write(() => Result(repository.EditPersonal(id, request))));
+        games.MapPut("/{id:guid}/playtime", (Guid id, EditGamePlaytime request, IGameRepository repository) =>
+            Write(() => Result(repository.EditPlaytime(id, request))));
         games.MapPut("/category", (CategorizeGames request, IGameRepository repository) =>
             Write(() => Result(repository.Categorize(request))));
     }

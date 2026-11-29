@@ -26,7 +26,12 @@ public sealed record GameMetadata(
     uint? SteamAppId = null,
     uint? SteamMetadataAppId = null,
     DateTimeOffset? IgdbAutoLookupAt = null,
-    IReadOnlyList<string>? IgdbXboxReleasePlatforms = null);
+    IReadOnlyList<string>? IgdbXboxReleasePlatforms = null,
+    IReadOnlyList<StoreLink>? IgdbStoreLinks = null,
+    long? ManualPlaytimeSeconds = null,
+    long? PlaytimeAdjustmentSeconds = null);
+
+public sealed record StoreLink(string Store, string Url, string? ExternalId);
 
 public sealed record GameMetadataPatch(string? Description, DateOnly? ReleaseDate,
     Artwork Artwork, IReadOnlyList<string> Artworks, IReadOnlyList<string> Screenshots,
@@ -80,7 +85,7 @@ public sealed record GameCopy
     public string? ExternalId { get; init; }
     public required string PlatformId { get; init; }
     public required string StorefrontId { get; init; }
-    public CopyFormat? Format { get; init; }
+    public string? Format { get; init; }
     public long PlaytimeSeconds { get; init; }
     public DateTimeOffset? LastPlayed { get; init; }
     public required DateTimeOffset AddedAt { get; init; }
@@ -95,6 +100,7 @@ public sealed record Game
 {
     public required Guid Id { get; init; }
     public required string Title { get; init; }
+    public string? SortTitle { get; init; }
     public IReadOnlyList<string> Developers { get; init; } = [];
     public IReadOnlyList<string> Publishers { get; init; } = [];
     public IReadOnlyList<string> Genres { get; init; } = [];
@@ -107,7 +113,8 @@ public sealed record Game
     public IReadOnlyList<GameCopy> Copies { get; init; } = [];
 
     [JsonIgnore]
-    public long PlaytimeSeconds => Copies.Sum(copy => copy.PlaytimeSeconds);
+    public long PlaytimeSeconds => Metadata?.ManualPlaytimeSeconds ??
+        (long)Math.Clamp(Copies.Sum(copy => (decimal)copy.PlaytimeSeconds) + (Metadata?.PlaytimeAdjustmentSeconds ?? 0), 0, long.MaxValue);
 
     [JsonIgnore]
     public DateTimeOffset? LastPlayed

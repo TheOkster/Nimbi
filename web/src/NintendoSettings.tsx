@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useNotifications } from "./context/NotificationsContext";
 import { useLibrary } from "./context/LibraryContext";
 import { controlNintendoImport, desktopSignIn, forgetNintendoSignIn, hasDesktopSignIn, type NintendoImportResult } from "./lib/desktopSignIn";
 
@@ -47,7 +48,15 @@ async function forgetSignIn() {
 
 export default function NintendoSettings({ available }: { available: boolean }) {
   const { reload } = useLibrary();
+  const { addNotification, setActivity } = useNotifications();
   const { action, error, result, message } = useSyncExternalStore(subscribe, () => state);
+  function startImport() {
+    setActivity("nintendo-import", { title: "Nintendo library import", message: "In progress" });
+    void importLibrary(reload).finally(() => {
+      setActivity("nintendo-import", null);
+      if (state.error) addNotification({ kind: "system", title: "Nintendo import failed", message: "Check Nintendo settings and integration logs for details." });
+    });
+  }
 
   if (!available || !hasDesktopSignIn()) return <p>Nintendo library import is available in the macOS app.</p>;
 
@@ -66,7 +75,7 @@ export default function NintendoSettings({ available }: { available: boolean }) 
         </>
       ) : (
         <footer>
-          <button className="glass-button" disabled={action === "forget"} onClick={() => void importLibrary(reload)}>Import Nintendo library</button>
+          <button className="glass-button" disabled={action === "forget"} onClick={startImport}>Import Nintendo library</button>
           <button className="glass-button" disabled={action === "forget"} onClick={() => void forgetSignIn()}>Forget Nintendo sign-in</button>
         </footer>
       )}

@@ -19,6 +19,9 @@ export type LibraryCatalog = {
   sources: CatalogItem[];
   storefronts: CatalogItem[];
   statuses: CompletionStatus[];
+  formats: CatalogItem[];
+  tags: CatalogItem[];
+  categories: CatalogItem[];
 };
 
 export const UNKNOWN_STOREFRONT_ID = "unknown-storefront";
@@ -58,12 +61,14 @@ export type Achievement = {
   unlockTime: number;
 };
 
-export type CopyFormat = "Digital" | "Physical";
+export type CopyFormat = string;
 
 export type LibraryGame = {
   id: string;
   providerIds: ProviderGameId[];
+  storeCopies: { sourceId: string; externalId: string | null; storefrontId: string; providerData: Record<string, unknown> }[];
   name: string;
+  sortTitle: string | null;
   primaryCopyId?: string;
   platforms: PlatformCatalogItem[];
   copyPlatforms: PlatformCatalogItem[];
@@ -75,6 +80,8 @@ export type LibraryGame = {
   format: CopyFormat | null;
   statusId: string;
   playtimeSeconds: number;
+  manualPlaytimeSeconds?: number | null;
+  playtimeAdjustmentSeconds?: number | null;
   playtimeTwoWeeksSeconds?: number | null;
   cover: string;
   hero: string;
@@ -94,6 +101,7 @@ export type LibraryGame = {
   igdbMetadataComplete?: boolean;
   steamAppId?: number | null;
   steamMetadataAppId?: number | null;
+  igdbStoreLinks?: { store: string; url: string; externalId: string | null }[] | null;
   artworks?: string[];
   screenshots?: string[];
   achievements: Achievement[];

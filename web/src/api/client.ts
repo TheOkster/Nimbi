@@ -12,13 +12,14 @@ type GameCopy = {
   source: CatalogItem;
   storefront: CatalogItem;
   format: CopyFormat | null;
-  providerData: Record<string, Record<string, unknown>>;
+  providerData: Record<string, unknown>;
   achievementList: { id: string; name: string; description: string; unlocked: boolean; hidden: boolean; unlockedAt: string | null }[];
 };
 
 type GameSummary = {
   id: string;
   title: string;
+  sortTitle: string | null;
   artwork: { coverUrl: string | null; heroUrl: string | null };
   status: { id: string };
   developers: string[];
@@ -28,6 +29,7 @@ type GameSummary = {
   playtimeSeconds: number;
   addedAt: string | null;
   category: string;
+  tags: string[];
   copies: GameCopy[];
 };
 
@@ -37,7 +39,7 @@ type GameDetails = GameSummary & {
   rating: number | null;
   tags: string[];
   metadata: Pick<LibraryGame, "description" | "igdbId" | "igdbRating" | "igdbMetadataComplete" |
-    "artworks" | "screenshots" | "playtimeTwoWeeksSeconds" | "steamAppId" | "steamMetadataAppId"> | null;
+    "artworks" | "screenshots" | "playtimeTwoWeeksSeconds" | "steamAppId" | "steamMetadataAppId" | "igdbStoreLinks" | "manualPlaytimeSeconds" | "playtimeAdjustmentSeconds"> | null;
 };
 
 export type SteamStatus = {
@@ -75,6 +77,7 @@ export type ProviderCapability = {
 export type ArtworkProvider = "igdb" | "steamgriddb";
 export type ArtworkSlot = "cover" | "background";
 export type ArtworkPreferences = Record<ArtworkSlot, ArtworkProvider>;
+export type IgdbMatch = { id: number; name: string; year: number | null; platforms: string[]; coverUrl: string | null };
 export type ArtworkCandidate = { url: string; previewUrl: string };
 
 export const artworkProviders: Record<ArtworkProvider, string> = {
@@ -106,6 +109,7 @@ export type GameDetailsInput = Pick<ManualGameInput, "storefrontId"> & {
   statusId: string;
   category: string;
   tags: string[];
+  sortTitle: string | null;
 };
 
 export class ApiError extends Error {
@@ -145,7 +149,11 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     humblePurchaseStores: [...new Set(game.copies.filter(copy => copy.source.id === "humble").map(copy => copy.storefront.label))],
     providerIds: game.copies.flatMap(({ source, externalId }) =>
       externalId && source.id !== "manual" ? [{ providerId: source.id, externalId }] : []),
+    storeCopies: game.copies.map(({ source, externalId, storefront, providerData }) => ({
+      sourceId: source.id, externalId, storefrontId: storefront.id, providerData: providerData ?? {},
+    })),
     name: game.title,
+    sortTitle: game.sortTitle,
     nintendoContent,
     primaryCopyId: copy?.id,
     copyPlatforms: copy ? copy.platforms ?? [copy.platform] : [],
@@ -168,7 +176,7 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     category: game.category,
     notes: detail?.notes ?? "",
     rating: detail?.rating ?? 0,
-    tags: detail?.tags ?? [],
+    tags: detail?.tags ?? game.tags ?? [],
     developer: game.developers.join(", "),
     publisher: game.publishers.join(", "),
     genre: game.genres.join(", "),
@@ -196,10 +204,16 @@ export const api = {
     return toLibraryGame(detail, detail);
   },
   createGame: (input: ManualGameInput) => request<{ id: string }>("/api/games", "POST", input),
+  createCatalogItem: (kind: string, label: string) => request<void>(
+    kind === "platforms" || kind === "statuses" || kind === "storefronts" || kind === "sources"
+      ? `/api/catalog/${kind}` : `/api/catalog/metadata/${kind}`,
+    "POST", { label }),
   editGame: (id: string, input: GameDetailsInput) =>
     request<void>(`/api/games/${encodeURIComponent(id)}/details`, "PUT", input),
   editPersonal: (id: string, input: { notes: string; rating: number }) =>
     request<void>(`/api/games/${encodeURIComponent(id)}/personal`, "PUT", input),
+  editPlaytime: (id: string, playtimeSeconds: number | null, adjustmentSeconds: number | null = null) =>
+    request<void>(`/api/games/${encodeURIComponent(id)}/playtime`, "PUT", { playtimeSeconds, adjustmentSeconds }),
   categorizeGames: (gameIds: string[], category: string) =>
     request<void>("/api/games/category", "PUT", { gameIds, category }),
   loadProviders: () => request<ProviderCapability[]>("/api/providers"),
@@ -211,6 +225,8 @@ export const api = {
     request<ArtworkPreferences>("/api/artwork/preferences", "GET", undefined, signal),
   saveArtworkPreferences: (preferences: ArtworkPreferences) =>
     request<void>("/api/artwork/preferences", "PUT", preferences),
+  findIgdbMatches: (id: string) => request<IgdbMatch[]>(`/api/games/${encodeURIComponent(id)}/igdb/matches`),
+  setIgdbMatch: (id: string, igdbId: number | null) => request<void>(`/api/games/${encodeURIComponent(id)}/igdb/match`, "PUT", { igdbId }),
   findArtwork: (id: string, slot: ArtworkSlot, provider: ArtworkProvider, signal: AbortSignal) =>
     request<ArtworkCandidate[]>(`${artworkPath(id, slot)}/options?provider=${provider}`, "GET", undefined, signal),
   selectArtwork: (id: string, slot: ArtworkSlot, provider: ArtworkProvider, url: string) =>

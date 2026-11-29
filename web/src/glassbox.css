@@ -2215,6 +2215,29 @@ dialog.artwork-dialog {
   font-size: 9px;
 }
 
+.playtime-editor { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.playtime-editor label { display: grid; gap: 5px; color: #c9d0dc; font-size: 11px; }
+.playtime-editor input { width: 90px; padding: 8px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; color: white; background: rgba(255,255,255,.05); }
+.playtime-editor select { padding: 8px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; color: white; background: #202b3b; }
+.playtime-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.playtime-actions button { padding: 8px 11px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; color: #dbe5f5; background: rgba(255,255,255,.06); }
+.metadata-settings-link { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; }
+.metadata-settings-link p { margin: 6px 0 0; color: #aab5c6; font-size: 11px; }
+.metadata-settings-link button, .metadata-section button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 8px; color: #0d1725; background: #c4dbff; cursor: pointer; }
+.metadata-navigation { display: grid; gap: 4px; }
+.metadata-navigation a { padding: 9px 12px; border-radius: 8px; color: #c9d0dc; text-decoration: none; font-size: 12px; }
+.metadata-navigation a:hover { background: rgba(255,255,255,.07); }
+.metadata-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; }
+.metadata-section { scroll-margin-top: 20px; }
+.metadata-section header { align-items: center; }
+.metadata-section header span { color: #aab5c6; font-size: 11px; }
+.metadata-section form { display: flex; gap: 8px; margin-top: 14px; }
+.metadata-section input { flex: 1; min-width: 0; min-height: 38px; padding: 8px 11px; border: 1px solid rgba(255,255,255,.15); border-radius: 8px; color: white; background: rgba(255,255,255,.05); }
+.metadata-section button:disabled { opacity: .5; cursor: default; }
+.metadata-section ul { max-height: 280px; overflow-y: auto; margin: 12px 0 0; padding: 0; list-style: none; }
+.metadata-section li { padding: 9px 2px; border-bottom: 1px solid rgba(255,255,255,.07); color: #d4dae4; font-size: 12px; }
+.metadata-empty { margin: 14px 0 0; color: #aab5c6; font-size: 11px; }
+
 .category-panel > small {
   display: block;
   margin-top: 16px;
@@ -2265,6 +2288,7 @@ dialog.artwork-dialog {
 }
 
 @media (max-width: 850px) {
+  .metadata-navigation { display: none; }
   .tauri-shell .metric-grid.activity-metrics {
     grid-template-columns: repeat(2, 1fr);
   }

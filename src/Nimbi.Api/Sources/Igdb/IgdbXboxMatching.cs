@@ -22,10 +22,14 @@ internal sealed partial class IgdbEnricher
         title.Replace("™", "").Replace("®", "").Replace("©", ""), "").Trim();
 
     private static IgdbGame? MatchXboxTitle(Game game, IEnumerable<IgdbGame> results)
+        => MatchFuzzyTitle(game, results, true);
+
+    private static IgdbGame? MatchFuzzyTitle(Game game, IEnumerable<IgdbGame> results, bool xbox)
     {
         var title = XboxTitle.Parse(game.Title);
         var developers = game.Developers.Select(Normalize).Where(name => name.Length > 0).ToHashSet(StringComparer.Ordinal);
-        var platforms = XboxMatchPlatforms(game);
+        var platforms = xbox ? XboxMatchPlatforms(game) : game.Copies.SelectMany(copy => copy.GetPlatformIds())
+            .SelectMany(PlatformNames).ToHashSet(StringComparer.Ordinal);
         var candidates = new List<(IgdbGame Game, double Score, bool HasEvidence)>();
 
         foreach (var result in results.Where(result => result.Id > 0).DistinctBy(result => result.Id))
@@ -104,6 +108,13 @@ internal sealed partial class IgdbEnricher
                 return 0;
             return 1 - (double)EditDistance(Text, other.Text) / length;
         }
+    }
+
+    internal static double ArtworkTitleSimilarity(string left, string right)
+    {
+        var a = XboxTitle.Parse(left);
+        var b = XboxTitle.Parse(right);
+        return a.Edition.SetEquals(b.Edition) ? a.Similarity(b) : 0;
     }
 
     private static int EditDistance(string left, string right)

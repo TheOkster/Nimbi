@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, artworkProviders, type ArtworkCandidate, type ArtworkPreferences, type ArtworkProvider, type ArtworkSlot } from "./api/client";
+import { api, artworkProviders, type ArtworkCandidate, type ArtworkPreferences, type ArtworkProvider, type ArtworkSlot, type IgdbMatch } from "./api/client";
+import { useNotifications } from "./context/NotificationsContext";
 import { useConnections } from "./context/ConnectionsContext";
 import { useRoute } from "./routing/RouteContext";
 import type { LibraryGame } from "./types";
@@ -14,6 +15,7 @@ export default function ArtworkPicker({ game, close, refresh }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const uploader = useRef<HTMLInputElement>(null);
+  const { addNotification } = useNotifications();
   const { providers, ready } = useConnections();
   const { openSettings } = useRoute();
   const [slot, setSlot] = useState<ArtworkSlot>("cover");
@@ -25,6 +27,7 @@ export default function ArtworkPicker({ game, close, refresh }: {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [message, setMessage] = useState("");
+  const [matches, setMatches] = useState<IgdbMatch[] | null>(null);
   const [retry, setRetry] = useState(0);
 
   const available = (Object.keys(artworkProviders) as ArtworkProvider[]).filter(id =>
@@ -55,13 +58,16 @@ export default function ArtworkPicker({ game, close, refresh }: {
     api.findArtwork(game.id, slot, provider, controller.signal)
       .then(setCandidates)
       .catch((error) => {
-        if (!controller.signal.aborted) setGalleryError(error instanceof Error ? error.message : String(error));
+        if (!controller.signal.aborted) {
+          setGalleryError(error instanceof Error ? error.message : String(error));
+          addNotification({ kind: "system", title: "Artwork lookup failed", message: "Check the artwork provider settings and try again." });
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [game.id, slot, provider, preferences, retry]);
+  }, [game.id, slot, provider, preferences, retry, addNotification]);
 
   async function apply(write: () => Promise<void>, description: string) {
     if (saving) return;
@@ -74,6 +80,7 @@ export default function ArtworkPicker({ game, close, refresh }: {
       setMessage(description);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : String(error));
+      addNotification({ kind: "system", title: "Artwork operation failed", message: "Check the artwork provider settings and try again." });
     } finally {
       setSaving(false);
     }
@@ -133,6 +140,25 @@ export default function ArtworkPicker({ game, close, refresh }: {
               {available.map(id => <option key={id} value={id}>{artworkProviders[id]}</option>)}
             </select>
           </label>
+          {provider === "igdb" && <div className="artwork-actions">
+            <button className="glass-button" disabled={saving} onClick={() => void apply(async () => {
+              setMatches(await api.findIgdbMatches(game.id));
+            }, "Select the correct IGDB game below.")}>Choose IGDB game</button>
+            {game.igdbId && <button className="glass-button" disabled={saving} onClick={() => void apply(async () => {
+              await api.setIgdbMatch(game.id, null); setMatches(null); setRetry(value => value + 1);
+            }, "IGDB match cleared.")}>Clear IGDB match</button>}
+          </div>}
+          {provider === "igdb" && matches && <section aria-label="IGDB game matches">
+            <p>Choose the correct game. Existing downloaded metadata is kept.</p>
+            {matches.length === 0 && <p>No IGDB games found.</p>}
+            {matches.map(match => <button key={match.id} type="button" className="glass-button" disabled={saving}
+              onClick={() => void apply(async () => {
+                await api.setIgdbMatch(game.id, match.id); setMatches(null); setRetry(value => value + 1);
+              }, "IGDB match saved.")}>
+              {match.coverUrl && <img src={match.coverUrl} alt="" width="44" referrerPolicy="no-referrer" />}
+              {match.name} {match.year ? `(${match.year})` : "(year unknown)"} · {match.platforms.join(", ")}
+            </button>)}
+          </section>}
           {loading ? <p role="status">Looking for artwork…</p> : galleryError ? (
             <div className="artwork-actions">
               <p role="alert">{galleryError}</p>

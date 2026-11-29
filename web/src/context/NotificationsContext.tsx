@@ -22,6 +22,8 @@ const notificationsPersistence = createLocalStoragePersistence<AppNotification[]
 
 type NotificationsContextValue = {
   notifications: AppNotification[];
+  active: Record<string, { title: string; message: string }>;
+  setActivity: (id: string, activity: { title: string; message: string } | null) => void;
   addNotification: (notification: Omit<AppNotification, "id" | "createdAt" | "read">) => void;
   markAllRead: () => void;
   clearAll: () => void;
@@ -32,6 +34,11 @@ const NotificationsContext = createContext<NotificationsContextValue | null>(nul
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [notifications, setNotifications] = useState<AppNotification[]>(() =>
     notificationsPersistence.load());
+
+  const [active, setActive] = useState<Record<string, { title: string; message: string }>>({});
+  const setActivity = useCallback((id: string, activity: { title: string; message: string } | null) => {
+    setActive(current => { const next = { ...current }; if (activity) next[id] = activity; else delete next[id]; return next; });
+  }, []);
 
   useEffect(() => {
     notificationsPersistence.save(notifications);
@@ -60,6 +67,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   return (
     <NotificationsContext.Provider value={{
       notifications,
+      active,
+      setActivity,
       addNotification,
       markAllRead,
       clearAll,

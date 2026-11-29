@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../api/client";
+import { useLibrary } from "../context/LibraryContext";
 import { libraryStatus, type CopyFormat, type LibraryCatalog, type LibraryGame } from "../types";
 
 export default function GameDetailsEditor({ game, catalog, storefrontLabel, saving, saveChanges, close }: {
@@ -11,6 +12,13 @@ export default function GameDetailsEditor({ game, catalog, storefrontLabel, savi
   close: () => void;
 }) {
   const [draft, setDraft] = useState(() => ({ ...game, tags: [...game.tags] }));
+  const { games } = useLibrary();
+  const [tagSearch, setTagSearch] = useState("");
+  const [createdTags, setCreatedTags] = useState<string[]>([]);
+  const tagOptions = [...new Set([...catalog.tags.map(item => item.label), ...games.flatMap(item => item.tags), ...game.tags, ...createdTags])]
+    .sort((a, b) => a.localeCompare(b));
+  const filteredTags = tagOptions.filter(tag => tag.toLocaleLowerCase().includes(tagSearch.trim().toLocaleLowerCase()));
+  const canCreateTag = tagSearch.trim() && !tagOptions.some(tag => tag.toLocaleLowerCase() === tagSearch.trim().toLocaleLowerCase());
   const [platformIds, setPlatformIds] = useState(() => game.copyPlatforms.map(({ id }) => id));
   const draftStatus = libraryStatus(catalog, draft.statusId);
   const platformOptions = [...catalog.platforms, ...game.copyPlatforms.filter(
@@ -24,7 +32,7 @@ export default function GameDetailsEditor({ game, catalog, storefrontLabel, savi
       copyId: draft.primaryCopyId ?? null,
       platformIds: platformsChanged ? platformIds : undefined,
       storefrontId: draft.storefrontId, format: draft.format,
-      statusId: draft.statusId, category: draft.category, tags: draft.tags,
+      statusId: draft.statusId, category: draft.category, tags: draft.tags, sortTitle: draft.sortTitle,
     }), close);
   }
 
@@ -35,6 +43,11 @@ export default function GameDetailsEditor({ game, catalog, storefrontLabel, savi
         <p className="side-kicker">Library record</p>
         <h2>Edit {game.name}</h2>
         <form onSubmit={saveEditor}>
+          <label>
+            Sort name
+            <input value={draft.sortTitle ?? ""} onChange={event => setDraft({ ...draft, sortTitle: event.target.value })} placeholder={game.name} />
+            <small>Optional. Used for name sorting; leave blank to use the game title.</small>
+          </label>
           {draft.primaryCopyId && <>
             <fieldset className="edit-platforms">
               <legend>Platforms</legend>
@@ -58,7 +71,9 @@ export default function GameDetailsEditor({ game, catalog, storefrontLabel, savi
                 value={draft.format ?? ""}
                 onChange={(event) => setDraft({ ...draft, format: (event.target.value || null) as CopyFormat | null })}
               >
-                <option value="">Unspecified</option><option>Digital</option><option>Physical</option>
+                <option value="">Unspecified</option>
+                {draft.format && !catalog.formats.some(item => item.label === draft.format) && <option>{draft.format}</option>}
+                {catalog.formats.map(item => <option key={item.id} value={item.label}>{item.label}</option>)}
               </select>
             </label>
           </>}
@@ -86,24 +101,43 @@ export default function GameDetailsEditor({ game, catalog, storefrontLabel, savi
             </label>
             <label>
               Category
-              <input
-                value={draft.category}
-                onChange={(event) => setDraft({ ...draft, category: event.target.value })}
-                placeholder="Favorites"
-              />
+              <select value={draft.category} onChange={event => setDraft({ ...draft, category: event.target.value })}>
+                {[...new Set(["Uncategorized", ...catalog.categories.map(item => item.label), ...games.map(item => item.category), draft.category])]
+                  .map(category => <option key={category} value={category}>{category}</option>)}
+              </select>
             </label>
           </div>
-          <label>
-            Tags
-            <input
-              value={draft.tags.join(", ")}
-              onChange={(event) => setDraft({
-                ...draft,
-                tags: event.target.value.split(",").map((tag) => tag.trim()).filter(Boolean),
-              })}
-              placeholder="Story, Cozy, Replay"
-            />
-          </label>
+          <fieldset className="edit-tags">
+            <legend>Tags</legend>
+            <details className="tag-picker" onKeyDown={event => {
+              if (event.key === "Escape") {
+                event.currentTarget.open = false;
+                event.currentTarget.querySelector("summary")?.focus();
+                event.stopPropagation();
+              }
+            }}>
+              <summary>{draft.tags.length ? draft.tags.join(", ") : "Select tags"}</summary>
+              <div className="tag-picker-menu">
+                <input aria-label="Search tags" value={tagSearch} onChange={event => setTagSearch(event.target.value)} placeholder="Search tags" />
+                <div className="tag-picker-options">
+                  {filteredTags.map(tag => <label key={tag}>
+                    <input type="checkbox" checked={draft.tags.includes(tag)} onChange={event => {
+                      const checked = event.target.checked;
+                      setDraft(current => ({ ...current, tags: checked ? [...current.tags, tag] : current.tags.filter(value => value !== tag) }));
+                    }} />
+                    {tag}
+                  </label>)}
+                  {!filteredTags.length && !canCreateTag && <p>No tags available</p>}
+                </div>
+                {canCreateTag && <button type="button" onClick={() => {
+                  const tag = tagSearch.trim();
+                  setCreatedTags(current => [...current, tag]);
+                  setDraft(current => ({ ...current, tags: [...current.tags, tag] }));
+                  setTagSearch("");
+                }}>Add “{tagSearch.trim()}”</button>}
+              </div>
+            </details>
+          </fieldset>
           <button type="submit" disabled={saving || Boolean(draft.primaryCopyId && !platformIds.length)}>Save library details</button>
         </form>
       </section>
