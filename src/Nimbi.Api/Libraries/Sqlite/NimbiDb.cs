@@ -5,7 +5,7 @@ namespace Nimbi.Api.Libraries.Sqlite;
 
 public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
 {
-    public const int SchemaVersion = SqliteMigrations.CurrentVersion;
+    public const int SchemaVersion = SqliteSchema.CurrentVersion;
 
     private readonly object _initGate = new();
     private volatile bool _initialized;
@@ -53,7 +53,7 @@ public sealed class NimbiDb(NimbiDataPaths paths, ILogger<NimbiDb> log)
             if (_initialized) return;
             Directory.CreateDirectory(Path.GetDirectoryName(DatabasePath)!);
             using var connection = Connect();
-            SqliteMigrations.Apply(connection);
+            SqliteSchema.EnsureCurrent(connection);
             using (var journal = connection.CreateCommand())
             {
                 journal.CommandText = "PRAGMA journal_mode = WAL;";

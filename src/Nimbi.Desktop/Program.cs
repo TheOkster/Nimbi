@@ -33,8 +33,6 @@ internal static class Program
         var catalogDefaults = Path.Combine(AppContext.BaseDirectory, "Data", "catalogs.defaults.json");
         RequireFile(Path.Combine(webRoot, "index.html"), "Run `npm run build` in web before launching Nimbi.");
         RequireFile(catalogDefaults, "The default catalog file was not included in the desktop build.");
-        DesktopLibraryMigration.CopyFromDevelopmentLibrary(dataDirectory);
-
         var port = FindAvailablePort();
         var url = $"http://127.0.0.1:{port}";
         var api = NimbiApiHost.Build(args, new NimbiApiHostOptions(

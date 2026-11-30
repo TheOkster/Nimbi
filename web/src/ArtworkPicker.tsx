@@ -1,3 +1,4 @@
+import CustomSelect from "./components/CustomSelect";
 import { useEffect, useRef, useState } from "react";
 import { api, artworkProviders, type ArtworkCandidate, type ArtworkPreferences, type ArtworkProvider, type ArtworkSlot, type IgdbMatch } from "./api/client";
 import { useNotifications } from "./context/NotificationsContext";
@@ -132,13 +133,13 @@ export default function ArtworkPicker({ game, close, refresh }: {
       ) : (
         <>
           <label className="artwork-source">Browse provider
-            <select value={provider} disabled={saving} onChange={(event) => {
+            <CustomSelect value={provider} disabled={saving} onChange={(event) => {
               setCandidates([]);
               setGalleryError("");
               setProviderChoice({ ...providerChoice, [slot]: event.target.value as ArtworkProvider });
             }}>
               {available.map(id => <option key={id} value={id}>{artworkProviders[id]}</option>)}
-            </select>
+            </CustomSelect>
           </label>
           {provider === "igdb" && <div className="artwork-actions">
             <button className="glass-button" disabled={saving} onClick={() => void apply(async () => {

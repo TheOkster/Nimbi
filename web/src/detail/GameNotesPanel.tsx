@@ -10,6 +10,7 @@ export default function GameNotesPanel({ game, saving, saveChanges }: {
   const [personalEditing, setPersonalEditing] = useState(false);
   const [personalNotes, setPersonalNotes] = useState(game.notes);
   const [personalRating, setPersonalRating] = useState(game.rating);
+  const [ratingChanged, setRatingChanged] = useState(false);
 
   useEffect(() => {
     if (!personalEditing) {
@@ -20,8 +21,8 @@ export default function GameNotesPanel({ game, saving, saveChanges }: {
 
   function savePersonalDetails() {
     void saveChanges(() => api.editPersonal(game.id, {
-      notes: personalNotes, rating: personalRating,
-    }), () => setPersonalEditing(false));
+      notes: personalNotes, rating: personalRating, ratingPercent: ratingChanged ? personalRating * 20 : game.personalRatingPercent,
+    }), () => { setRatingChanged(false); setPersonalEditing(false); });
   }
 
   return (
@@ -53,7 +54,7 @@ export default function GameNotesPanel({ game, saving, saveChanges }: {
                   key={star}
                   aria-label={`Rate ${star} out of 5`}
                   className={star <= personalRating ? "selected" : ""}
-                  onClick={() => setPersonalRating(personalRating === star ? 0 : star)}
+                  onClick={() => { setRatingChanged(true); setPersonalRating(personalRating === star ? 0 : star); }}
                 >
                   ★
                 </button>
@@ -76,8 +77,8 @@ export default function GameNotesPanel({ game, saving, saveChanges }: {
           </p>
           <small>My rating</small>
           <div className={`stars ${game.rating ? "" : "unrated"}`}>
-            {[1, 2, 3, 4, 5].map((star) => star <= game.rating ? "★" : "☆").join("")}
-            {!game.rating && <span>Not rated</span>}
+            {game.personalRatingPercent != null ? `${game.personalRatingPercent} / 100` : [1, 2, 3, 4, 5].map((star) => star <= game.rating ? "★" : "☆").join("")}
+            {!game.rating && game.personalRatingPercent == null && <span>Not rated</span>}
           </div>
         </>
       )}

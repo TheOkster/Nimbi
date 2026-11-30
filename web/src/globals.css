@@ -289,3 +289,9 @@ h1 { margin: 0; font-size: clamp(30px, 3vw, 40px); line-height: 1; letter-spacin
   .bulk-toolbar > div { width: 100%; }
   .bulk-toolbar label, .bulk-toolbar input, .bulk-apply, .bulk-clear { width: 100%; }
 }
+
+.csv-import { max-height: 90vh; overflow-y: auto; width: min(900px, 95vw); }
+.csv-rows { max-height: 45vh; overflow-y: auto; margin: 12px 0; }
+.csv-row { display: grid; grid-template-columns: minmax(130px, 1fr) 2fr 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+.csv-row small { grid-column: 3 / -1; }
+@media (max-width: 700px) { .csv-row { grid-template-columns: 1fr; } .csv-row small { grid-column: auto; } }

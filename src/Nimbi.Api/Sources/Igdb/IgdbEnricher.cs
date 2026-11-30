@@ -117,13 +117,40 @@ internal sealed partial class IgdbEnricher(IgdbClient client, IGameRepository li
 
     public sealed record MatchOption(int Id, string Name, int? Year, string[] Platforms, string? CoverUrl);
 
-    public async Task<IReadOnlyList<MatchOption>> SearchMatchesAsync(Game game, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<MatchOption>> SearchMatchesAsync(Game game, CancellationToken cancellationToken, string? search = null)
     {
-        var results = await client.QueryAsync<IgdbGame[]>("games",
-            $"search {Quote(XboxSearchTitle(game.Title))}; fields {IgdbClient.MatchingGameFields}; limit 30;", cancellationToken);
-        return results.Where(item => item.Id > 0).DistinctBy(item => item.Id)
-            .Select(item => new MatchOption(item.Id, item.Name, ReleaseDate(item.FirstReleaseDate)?.Year,
-                (item.Platforms ?? []).Select(platform => platform.Name).ToArray(), Image(item.Cover, "cover_big"))).ToArray();
+        var attempt = diagnostics.Start("igdb", "editor_match_search");
+        try
+        {
+            attempt.Record("requests_started", total: 1);
+            var results = await client.QueryAsync<IgdbGame[]>("games",
+                $"search {Quote(XboxSearchTitle(string.IsNullOrWhiteSpace(search) ? game.Title : search.Trim()))}; fields {IgdbClient.MatchingGameFields}; limit 30;", cancellationToken);
+            var matches = results.Where(item => item.Id > 0).DistinctBy(item => item.Id)
+                .Select(item => new MatchOption(item.Id, item.Name, ReleaseDate(item.FirstReleaseDate)?.Year,
+                    (item.Platforms ?? []).Select(platform => platform.Name).ToArray(), Image(item.Cover, "cover_big"))).ToArray();
+            attempt.Record("responses_parsed", matches.Length == 0 ? "empty" : null, read: matches.Length);
+            attempt.Record("completed", matches.Length == 0 ? "empty" : null, read: matches.Length);
+            return matches;
+        }
+        catch (IgdbException error) { attempt.Record("failed", "igdb_request_failed", error.ProviderStatus); throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { attempt.Record("cancelled"); throw; }
+        catch (Exception) { attempt.Record("failed", "metadata_processing_failed"); throw; }
+    }
+
+    public async Task<GameMetadataPatch?> PreviewAsync(int id, CancellationToken cancellationToken)
+    {
+        var attempt = diagnostics.Start("igdb", "editor_preview");
+        try
+        {
+            attempt.Record("requests_started", total: 1);
+            var matches = await client.QueryAsync<IgdbGame[]>("games", $"fields {IgdbClient.GameFields}; where id = {id}; limit 1;", cancellationToken);
+            attempt.Record("responses_parsed", matches.Length == 0 ? "empty" : null, read: matches.Length, total: 1);
+            attempt.Record("completed", matches.Length == 0 ? "empty" : null, read: matches.Length, total: 1);
+            return matches.Length == 0 ? null : ToPatch(matches[0]);
+        }
+        catch (IgdbException error) { attempt.Record("failed", "igdb_request_failed", error.ProviderStatus); throw; }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { attempt.Record("cancelled"); throw; }
+        catch (Exception) { attempt.Record("failed", "metadata_processing_failed"); throw; }
     }
 
     private async Task<List<(Game Game, IgdbGame Match)>> MatchGamesAsync(

@@ -17,30 +17,36 @@ public sealed partial class SqliteGameRepository
             """, ("$id", id), ("$playtime", request.PlaytimeSeconds), ("$adjustment", request.AdjustmentSeconds)) > 0);
     }
 
-    public Guid CreateManual(CreateManualGame request)
+    public Guid CreateManual(CreateManualGame request) => Write((connection, tx) => CreateManual(connection, tx, request));
+
+    public int ImportManual(IReadOnlyList<CreateManualGame> requests)
+    {
+        if (requests.Count is < 1 or > 10000) throw new ArgumentException("Select between 1 and 10,000 games.");
+        return Write((connection, tx) =>
+        {
+            foreach (var request in requests) CreateManual(connection, tx, request);
+            return requests.Count;
+        });
+    }
+
+    private static Guid CreateManual(SqliteConnection connection, SqliteTransaction tx, CreateManualGame request)
     {
         if (string.IsNullOrWhiteSpace(request.Title)) throw new ArgumentException("A title is required.");
         var id = Guid.NewGuid();
-        return Write((connection, tx) =>
+        SqliteGameWriter.UpsertGame(connection, tx, new Game
         {
-            SqliteGameWriter.UpsertGame(connection, tx, new Game
+            Id = id,
+            Title = request.Title.Trim(),
+            Artwork = new Artwork(Clean(request.CoverUrl), Clean(request.CoverUrl)),
+            User = new UserLibraryState("backlog", null, null, []),
+            Copies = [new GameCopy
             {
-                Id = id,
-                Title = request.Title.Trim(),
-                Artwork = new Artwork(Clean(request.CoverUrl), Clean(request.CoverUrl)),
-                User = new UserLibraryState("backlog", null, null, []),
-                Copies = [new GameCopy
-                {
-                    Id = Guid.NewGuid(),
-                    SourceId = "manual",
-                    PlatformId = RequireId(request.PlatformId),
-                    StorefrontId = RequireId(request.StorefrontId),
-                    Format = request.Format,
-                    AddedAt = DateTimeOffset.UtcNow
-                }]
-            });
-            return id;
+                Id = Guid.NewGuid(), SourceId = "manual", PlatformId = RequireId(request.PlatformId),
+                StorefrontId = RequireId(request.StorefrontId), Format = Clean(request.Format),
+                AddedAt = DateTimeOffset.UtcNow
+            }]
         });
+        return id;
     }
 
     public bool EditDetails(Guid id, EditGameDetails request)
@@ -70,12 +76,53 @@ public sealed partial class SqliteGameRepository
         });
     }
 
+    public bool EditFull(Guid id, EditGameFull request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Title)) throw new ArgumentException("A title is required.");
+        if (request.RatingPercent is < 0 or > 100 || (request.RatingPercent is int percent && percent % 5 != 0)) throw new ArgumentException("Rating must be between 0 and 100 in steps of five.");
+        if (request.PlaytimeSeconds is < 0) throw new ArgumentException("Playtime cannot be negative.");
+        var d = request.Details;
+        var platforms = d.PlatformIds?.Select(RequireId).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (platforms is { Length: 0 }) throw new ArgumentException("Select at least one platform.");
+        return Write((connection, tx) =>
+        {
+            if (d.CopyId is not null && Execute(connection, tx, """
+                UPDATE copies SET platform_id=COALESCE($platform,platform_id),
+                  provider_data_json=CASE WHEN $platforms IS NULL THEN provider_data_json ELSE json_set(provider_data_json, $key, json($platforms)) END,
+                  storefront_id=$storefront, format=$format, format_is_user_set=1
+                WHERE id=$copy AND game_id=$id;
+                """, ("$platform", platforms?.FirstOrDefault()), ("$platforms", platforms is null ? null : System.Text.Json.JsonSerializer.Serialize(platforms)),
+                ("$key", "$." + GameCopy.UserPlatformIdsKey), ("$storefront", RequireId(d.StorefrontId)), ("$format", Clean(d.Format)),
+                ("$copy", d.CopyId), ("$id", id)) == 0) return false;
+            if (Execute(connection, tx, """
+                UPDATE games SET title=$title, sort_title=$sort, status_id=$status, category=$category, notes=$notes,
+                  rating=$rating, release_date=$date,
+                  metadata_json=json_set(COALESCE(metadata_json,'{}'), '$.description',$description,
+                    '$.series',$series, '$.ageRating',$age, '$.criticRating',$critic, '$.communityRating',$community,
+                    '$.personalRatingPercent',$percent, '$.manualPlaytimeSeconds',$playtime, '$.playtimeAdjustmentSeconds',$adjustment,
+                    '$.igdbMetadataComplete', json(CASE WHEN json_extract(metadata_json, '$.igdbId') IS $igdb AND json_extract(metadata_json, '$.igdbMetadataComplete') = 1 THEN 'true' ELSE 'false' END),
+                    '$.igdbStoreLinks', CASE WHEN json_extract(metadata_json, '$.igdbId') IS $igdb THEN json_extract(metadata_json, '$.igdbStoreLinks') ELSE NULL END,
+                    '$.igdbId',$igdb)
+                WHERE id=$id;
+                """, ("$title", request.Title.Trim()), ("$sort", Clean(d.SortTitle)), ("$status", RequireId(d.StatusId)),
+                ("$category", Category(d.Category)), ("$notes", Clean(request.Notes)), ("$rating", request.RatingPercent is null ? null : (int?)Math.Round(request.RatingPercent.Value / 20.0)),
+                ("$date", SqliteJson.FormatDate(request.ReleaseDate)), ("$description", Clean(request.Description)), ("$series", Clean(request.Series)),
+                ("$age", Clean(request.AgeRating)), ("$critic", request.CriticRating), ("$community", request.CommunityRating),
+                ("$percent", request.RatingPercent), ("$playtime", request.PlaytimeSeconds), ("$adjustment", request.PlaytimeAdjustmentSeconds), ("$igdb", request.IgdbId), ("$id", id)) == 0) return false;
+            SqliteNamedEntities.ReplaceGameTags(connection, tx, id, d.Tags ?? []);
+            SqliteNamedEntities.ReplaceGameDevelopers(connection, tx, id, request.Developers ?? []);
+            SqliteNamedEntities.ReplaceGamePublishers(connection, tx, id, request.Publishers ?? []);
+            SqliteNamedEntities.ReplaceGameGenres(connection, tx, id, request.Genres ?? []);
+            return true;
+        });
+    }
+
     public bool EditPersonal(Guid id, EditGamePersonal request)
     {
-        if (request.Rating is < 0 or > 5) throw new ArgumentException("Rating must be between 0 and 5.");
+        if (request.Rating is < 0 or > 5 || request.RatingPercent is < 0 or > 100 || (request.RatingPercent is int percent && percent % 5 != 0)) throw new ArgumentException("Invalid rating.");
         return Write((connection, tx) => Execute(connection, tx,
-            "UPDATE games SET notes=$notes, rating=$rating WHERE id=$id;",
-            ("$notes", Clean(request.Notes)), ("$rating", request.Rating), ("$id", id)) > 0);
+            "UPDATE games SET notes=$notes, rating=$rating, metadata_json=json_set(COALESCE(metadata_json, '{}'), '$.personalRatingPercent', $percent) WHERE id=$id;",
+            ("$notes", Clean(request.Notes)), ("$rating", request.Rating), ("$percent", request.RatingPercent ?? request.Rating * 20), ("$id", id)) > 0);
     }
 
     public bool Categorize(CategorizeGames request)

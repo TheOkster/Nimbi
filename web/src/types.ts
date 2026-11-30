@@ -58,6 +58,7 @@ export type Achievement = {
   description: string;
   unlocked: boolean;
   hidden?: boolean;
+  percentComplete?: number | null;
   unlockTime: number;
 };
 
@@ -87,6 +88,7 @@ export type LibraryGame = {
   hero: string;
   selectedArtwork?: { coverUrl: string | null; heroUrl: string | null };
   addedAt: string;
+  lastPlayed?: string | null;
   category: string;
   tags: string[];
   notes: string;
@@ -98,12 +100,18 @@ export type LibraryGame = {
   description?: string | null;
   igdbId?: number | null;
   igdbRating?: number | null;
+  personalRatingPercent?: number | null;
+  series?: string | null;
+  ageRating?: string | null;
+  criticRating?: number | null;
+  communityRating?: number | null;
   igdbMetadataComplete?: boolean;
   steamAppId?: number | null;
   steamMetadataAppId?: number | null;
   igdbStoreLinks?: { store: string; url: string; externalId: string | null }[] | null;
   artworks?: string[];
   screenshots?: string[];
+  achievementProgress?: { unlocked: number; total: number } | null;
   achievements: Achievement[];
 };
 

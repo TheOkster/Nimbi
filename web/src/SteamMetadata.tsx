@@ -1,3 +1,4 @@
+import CustomSelect from "./components/CustomSelect";
 import { useState, type FormEvent } from "react";
 import { api } from "./api/client";
 import Icon from "./Icon";
@@ -52,10 +53,10 @@ export default function SteamMetadata({ game, refresh }: { game: LibraryGame; re
             disabled={busy} onChange={(event) => setReference(event.target.value)} />
         </label>}
         {ownedIds.length > 1 && <label>Steam App ID
-          <select required value={reference} disabled={busy} onChange={(event) => setReference(event.target.value)}>
+          <CustomSelect required value={reference} disabled={busy} onChange={(event) => setReference(event.target.value)}>
             <option value="">Choose an App ID</option>
             {ownedIds.map(id => <option key={id} value={id}>{id}</option>)}
-          </select>
+          </CustomSelect>
         </label>}
         <button className="glass-button" disabled={busy || (ownedIds.length !== 1 && !reference.trim())}>
           {busy ? "Downloading…" : "Download Steam metadata"}

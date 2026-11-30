@@ -29,7 +29,12 @@ public sealed record GameMetadata(
     IReadOnlyList<string>? IgdbXboxReleasePlatforms = null,
     IReadOnlyList<StoreLink>? IgdbStoreLinks = null,
     long? ManualPlaytimeSeconds = null,
-    long? PlaytimeAdjustmentSeconds = null);
+    long? PlaytimeAdjustmentSeconds = null,
+    int? PersonalRatingPercent = null,
+    string? Series = null,
+    string? AgeRating = null,
+    double? CriticRating = null,
+    double? CommunityRating = null);
 
 public sealed record StoreLink(string Store, string Url, string? ExternalId);
 

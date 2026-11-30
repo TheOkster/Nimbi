@@ -1,3 +1,4 @@
+import CustomSelect from "./components/CustomSelect";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, artworkProviders, type ArtworkPreferences, type ArtworkProvider } from "./api/client";
 import { useConnections } from "./context/ConnectionsContext";
@@ -101,12 +102,12 @@ export function ArtworkPreferencesForm() {
       {preferences && <form className="artwork-settings-form" onSubmit={(event) => void save(event)}>
         {(["cover", "background"] as const).map((slot) => <label key={slot}>
           {slot === "cover" ? "Cover provider" : "Background provider"}
-          <select value={preferences[slot]} disabled={busy} onChange={(event) => {
+          <CustomSelect value={preferences[slot]} disabled={busy} onChange={(event) => {
             setSaved(false);
             setPreferences({ ...preferences, [slot]: event.target.value as ArtworkProvider });
           }}>
             {Object.entries(artworkProviders).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-          </select>
+          </CustomSelect>
         </label>)}
         <div className="artwork-actions"><button className="glass-button" disabled={busy}>Save preferences</button></div>
       </form>}

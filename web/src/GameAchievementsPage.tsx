@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import Icon from "./Icon";
-import { platformLabels, type Achievement, type LibraryGame } from "./types";
+import trophy from "./assets/figma/achievement-unlocked.svg";
+import type { Achievement, LibraryGame } from "./types";
 
 type AchievementFilter = "all" | "unlocked" | "locked";
 
@@ -10,21 +10,10 @@ function achievementName(achievement: Achievement) {
 
 function unlockDate(timestamp: number) {
   if (!timestamp) return "Unlocked";
-  return new Intl.DateTimeFormat(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(new Date(timestamp * 1000));
+  return `Unlocked ${new Intl.DateTimeFormat(undefined, { year: "numeric", month: "short", day: "numeric" }).format(new Date(timestamp * 1000))}`;
 }
 
-export default function GameAchievementsPage({
-  game,
-  achievements,
-  onBackToOverview,
-  onSync,
-  syncing,
-  syncLabel,
-}: {
+export default function GameAchievementsPage({ game, achievements, onBackToOverview, onSync, syncing, syncLabel }: {
   game: LibraryGame;
   achievements: Achievement[];
   onBackToOverview: () => void;
@@ -33,121 +22,37 @@ export default function GameAchievementsPage({
   syncLabel?: string;
 }) {
   const [filter, setFilter] = useState<AchievementFilter>("all");
-  const unlocked = useMemo(
-    () => achievements.filter((achievement) => achievement.unlocked),
-    [achievements],
-  );
-  const visibleAchievements = useMemo(() => {
-    const filtered = achievements.filter((achievement) => {
-      if (filter === "unlocked") return achievement.unlocked;
-      if (filter === "locked") return !achievement.unlocked;
-      return true;
-    });
-    return filtered.sort((left, right) => {
-      if (left.unlocked !== right.unlocked) return Number(right.unlocked) - Number(left.unlocked);
-      if (left.unlocked && right.unlocked) return right.unlockTime - left.unlockTime;
-      return achievementName(left).localeCompare(achievementName(right));
-    });
-  }, [achievements, filter]);
-  const latestUnlock = unlocked
-    .filter((achievement) => achievement.unlockTime)
-    .sort((left, right) => right.unlockTime - left.unlockTime)[0];
+  const unlocked = achievements.filter(item => item.unlocked).length;
+  const percent = achievements.length ? Math.round(unlocked / achievements.length * 100) : 0;
+  const visible = useMemo(() => achievements.filter(item => filter === "all" || (filter === "unlocked" ? item.unlocked : !item.unlocked))
+    .sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || (a.unlocked ? b.unlockTime - a.unlockTime : achievementName(a).localeCompare(achievementName(b)))), [achievements, filter]);
 
-  return (
-    <div className="achievements-page">
-      <header className="achievements-hero">
-        <div>
-          <p>{platformLabels(game)} · Achievements</p>
-          <h1>{game.name}</h1>
-          <span>
-            {achievements.length
-              ? `${unlocked.length} earned out of ${achievements.length}`
-              : "Achievement data has not been loaded"}
-          </span>
-        </div>
-        <div className="achievements-hero-actions">
-          {onSync && <button className="glass-button" disabled={syncing} onClick={onSync}>
-            {syncing ? "Syncing…" : syncLabel}
-          </button>}
-          <button className="glass-button" onClick={onBackToOverview}>Overview</button>
+  return <div className="achievements-page figma-achievements">
+    <button className="achievements-back" onClick={onBackToOverview}>‹&nbsp; Game overview</button>
+    <header className="achievements-heading">
+      <div><p>{game.name}</p><h1>Achievements</h1></div>
+      {onSync && <button className="glass-button" disabled={syncing} onClick={onSync}>{syncing ? "Syncing…" : syncLabel}</button>}
+    </header>
+    <section className="achievements-overall" aria-label="Overall achievement progress">
+      <h2>Overall progress</h2>
+      <div><strong>{achievements.length ? `${unlocked} / ${achievements.length} unlocked` : "Unavailable"}</strong><span>{achievements.length ? `${percent}%` : ""}</span></div>
+      <div className="achievements-progress-track"><i style={{ width: `${percent}%` }} /></div>
+    </section>
+    <section className="achievements-collection">
+      <header className="achievements-collection-header"><div><h2>All achievements</h2><p>{achievements.length} achievements</p></div>
+        <div className="achievement-filters" role="group" aria-label="Filter achievements">
+          {([["all", `All ${achievements.length}`], ["unlocked", `Unlocked ${unlocked}`], ["locked", `Locked ${achievements.length - unlocked}`]] as [AchievementFilter, string][]).map(([value, label]) => <button key={value} type="button" className={filter === value ? "active" : ""} aria-pressed={filter === value} onClick={() => setFilter(value)}>{label}</button>)}
         </div>
       </header>
-
-      <section className="achievement-summary" aria-label="Achievement summary">
-        <div>
-          <span>Earned</span>
-          <strong>{unlocked.length}</strong>
-        </div>
-        <div>
-          <span>Remaining</span>
-          <strong>{Math.max(achievements.length - unlocked.length, 0)}</strong>
-        </div>
-        <div>
-          <span>Total</span>
-          <strong>{achievements.length || "—"}</strong>
-        </div>
-        <div className="latest-achievement">
-          <span>Latest unlock</span>
-          <strong>{latestUnlock?.name || "None yet"}</strong>
-          {latestUnlock && <small>{unlockDate(latestUnlock.unlockTime)}</small>}
-        </div>
-      </section>
-
-      <section className="achievement-library">
-        <header>
-          <div>
-            <p className="side-kicker">Full collection</p>
-            <h2>All achievements</h2>
-          </div>
-          <div className="achievement-filters" role="group" aria-label="Filter achievements">
-            {([
-              ["all", `All ${achievements.length}`],
-              ["unlocked", `Earned ${unlocked.length}`],
-              ["locked", `Locked ${Math.max(achievements.length - unlocked.length, 0)}`],
-            ] as [AchievementFilter, string][]).map(([value, label]) => (
-              <button
-                key={value}
-                className={filter === value ? "active" : ""}
-                onClick={() => setFilter(value)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </header>
-
-        {!!visibleAchievements.length && (
-          <div className="achievement-grid">
-            {visibleAchievements.map((achievement) => (
-              <article
-                className={`achievement-card ${achievement.unlocked ? "unlocked" : "locked"}`}
-                key={achievement.id}
-              >
-                <span className="achievement-emblem"><Icon name="trophy" /></span>
-                <div>
-                  <div className="achievement-card-heading">
-                    <h3>{achievementName(achievement)}</h3>
-                    <span>{achievement.unlocked ? "Earned" : "Locked"}</span>
-                  </div>
-                  <p>{achievement.hidden && !achievement.unlocked
-                    ? "Details are hidden until unlocked."
-                    : achievement.description || "No description available."}</p>
-                  <small>
-                    {achievement.unlocked ? unlockDate(achievement.unlockTime) : "Not earned yet"}
-                  </small>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-
-        {!visibleAchievements.length && achievements.length > 0 && (
-          <div className="achievement-state">No achievements match this filter.</div>
-        )}
-        {!achievements.length && (
-          <div className="achievement-state">This game does not expose achievement data.</div>
-        )}
-      </section>
-    </div>
-  );
+      <div className="achievements-list">
+        <div className="achievements-list-header"><span>Achievement</span><span>Global unlock rate</span><span>Your progress</span></div>
+        {visible.map(item => <article className="achievement-row" key={item.id}>
+          <div className="achievement-row-info"><span className={`achievement-row-icon ${item.unlocked ? "unlocked" : ""}`}><img src={trophy} alt="" /></span><div><h3>{achievementName(item)}</h3><p>{item.hidden && !item.unlocked ? "Details are hidden until unlocked." : item.description || "No description available."}</p></div></div>
+          <span className="achievement-global" aria-label="Global unlock rate unavailable">—</span>
+          <div className={`achievement-row-status ${item.unlocked ? "unlocked" : ""}`}>{item.unlocked ? unlockDate(item.unlockTime) : item.percentComplete != null && item.percentComplete > 0 ? <><span>{item.percentComplete}% complete</span><div className="achievement-personal-track"><i style={{ width: `${Math.min(100, item.percentComplete)}%` }} /></div></> : "Locked"}</div>
+        </article>)}
+        {!visible.length && <div className="achievement-state">{achievements.length ? "No achievements match this filter." : "This game does not expose achievement data."}</div>}
+      </div>
+    </section>
+  </div>;
 }

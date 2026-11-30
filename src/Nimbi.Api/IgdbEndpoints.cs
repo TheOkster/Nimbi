@@ -11,13 +11,19 @@ internal static class IgdbEndpoints
 
     public static void MapIgdb(this WebApplication app)
     {
-        app.MapGet("/api/games/{id:guid}/igdb/matches", async (Guid id, IGameRepository library, IgdbEnricher igdb, CancellationToken ct) =>
+        app.MapGet("/api/games/{id:guid}/igdb/matches", async (Guid id, string? search, IGameRepository library, IgdbEnricher igdb, CancellationToken ct) =>
         {
             var game = await library.GetAsync(id, ct);
             if (game is null) return Results.NotFound();
-            try { return Results.Ok(await igdb.SearchMatchesAsync(game, ct)); }
+            try { return Results.Ok(await igdb.SearchMatchesAsync(game, ct, search)); }
             catch (IgdbException error) { return Results.Json(new { error = error.Message }, statusCode: error.Status); }
             catch (ArtworkException error) { return Results.Json(new { error = error.Message }, statusCode: error.Status); }
+        });
+        app.MapGet("/api/games/{id:guid}/igdb/preview/{matchId:int}", async (Guid id, int matchId, IGameRepository library, IgdbEnricher igdb, CancellationToken ct) =>
+        {
+            if (matchId <= 0 || await library.GetAsync(id, ct) is null) return Results.NotFound();
+            try { var preview = await igdb.PreviewAsync(matchId, ct); return preview is null ? Results.NotFound() : Results.Ok(preview); }
+            catch (IgdbException error) { return Results.Json(new { error = error.Message }, statusCode: error.Status); }
         });
         app.MapPut("/api/games/{id:guid}/igdb/match", async (Guid id, MatchRequest request, IGameRepository library, IgdbEnricher igdb, CancellationToken ct) =>
         {

@@ -175,8 +175,6 @@ if (hostOptions?.StaticFilesPath is not null)
 var app = builder.Build();
 
 app.Services.GetRequiredService<NimbiDb>().EnsureInitialized();
-app.Services.GetRequiredService<SqliteGameRepository>()
-    .ImportLegacyLibrary(app.Services.GetRequiredService<NimbiDataPaths>().DataDirectory);
 app.Services.GetRequiredService<IgdbAutoEnrichment>().Request();
 
 app.UseCors();

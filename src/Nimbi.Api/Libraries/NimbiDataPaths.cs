@@ -3,8 +3,8 @@ namespace Nimbi.Api.Libraries;
 public sealed class NimbiDataPaths(IWebHostEnvironment environment, IConfiguration configuration)
 {
     public string DataDirectory { get; } = Resolve(
-        configuration["Nimbi:DataDirectory"],
-        Path.Combine(environment.ContentRootPath, "Data"));
+        configuration["Nimbi:DataDirectory"] ?? Environment.GetEnvironmentVariable("NIMBI_DATA_DIR"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nimbi"));
 
     public string CatalogDefaultsPath { get; } = Resolve(
         configuration["Nimbi:CatalogDefaultsPath"],

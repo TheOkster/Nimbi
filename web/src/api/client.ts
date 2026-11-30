@@ -13,7 +13,7 @@ type GameCopy = {
   storefront: CatalogItem;
   format: CopyFormat | null;
   providerData: Record<string, unknown>;
-  achievementList: { id: string; name: string; description: string; unlocked: boolean; hidden: boolean; unlockedAt: string | null }[];
+  achievementList: { id: string; name: string; description: string; unlocked: boolean; hidden: boolean; percentComplete?: number | null; unlockedAt: string | null }[];
 };
 
 type GameSummary = {
@@ -28,8 +28,10 @@ type GameSummary = {
   releaseDate: string | null;
   playtimeSeconds: number;
   addedAt: string | null;
+  lastPlayed: string | null;
   category: string;
   tags: string[];
+  achievements: { unlocked: number; total: number } | null;
   copies: GameCopy[];
 };
 
@@ -39,7 +41,7 @@ type GameDetails = GameSummary & {
   rating: number | null;
   tags: string[];
   metadata: Pick<LibraryGame, "description" | "igdbId" | "igdbRating" | "igdbMetadataComplete" |
-    "artworks" | "screenshots" | "playtimeTwoWeeksSeconds" | "steamAppId" | "steamMetadataAppId" | "igdbStoreLinks" | "manualPlaytimeSeconds" | "playtimeAdjustmentSeconds"> | null;
+    "artworks" | "screenshots" | "playtimeTwoWeeksSeconds" | "steamAppId" | "steamMetadataAppId" | "igdbStoreLinks" | "manualPlaytimeSeconds" | "playtimeAdjustmentSeconds" | "personalRatingPercent" | "series" | "ageRating" | "criticRating" | "communityRating"> | null;
 };
 
 export type SteamStatus = {
@@ -173,6 +175,7 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     hero: game.artwork.heroUrl ?? "",
     selectedArtwork: detail?.selectedArtwork,
     addedAt: game.addedAt ?? "",
+    lastPlayed: game.lastPlayed,
     category: game.category,
     notes: detail?.notes ?? "",
     rating: detail?.rating ?? 0,
@@ -181,6 +184,7 @@ function toLibraryGame(game: GameSummary, detail?: GameDetails): LibraryGame {
     publisher: game.publishers.join(", "),
     genre: game.genres.join(", "),
     releaseDate: game.releaseDate,
+    achievementProgress: game.achievements,
     achievements: (copy?.achievementList ?? []).map(({ unlockedAt, ...achievement }) => ({
       ...achievement, unlockTime: unlockedAt ? Date.parse(unlockedAt) / 1000 : 0,
     })),
@@ -203,6 +207,7 @@ export const api = {
     const detail = await request<GameDetails>(`/api/games/${encodeURIComponent(id)}`);
     return toLibraryGame(detail, detail);
   },
+  importManualGames: (input: ManualGameInput[]) => request<{ added: number }>("/api/games/manual-import", "POST", input),
   createGame: (input: ManualGameInput) => request<{ id: string }>("/api/games", "POST", input),
   createCatalogItem: (kind: string, label: string) => request<void>(
     kind === "platforms" || kind === "statuses" || kind === "storefronts" || kind === "sources"
@@ -210,7 +215,8 @@ export const api = {
     "POST", { label }),
   editGame: (id: string, input: GameDetailsInput) =>
     request<void>(`/api/games/${encodeURIComponent(id)}/details`, "PUT", input),
-  editPersonal: (id: string, input: { notes: string; rating: number }) =>
+  editFull: (id: string, input: object) => request<void>(`/api/games/${encodeURIComponent(id)}/edit`, "PUT", input),
+  editPersonal: (id: string, input: { notes: string; rating: number | null; ratingPercent?: number | null }) =>
     request<void>(`/api/games/${encodeURIComponent(id)}/personal`, "PUT", input),
   editPlaytime: (id: string, playtimeSeconds: number | null, adjustmentSeconds: number | null = null) =>
     request<void>(`/api/games/${encodeURIComponent(id)}/playtime`, "PUT", { playtimeSeconds, adjustmentSeconds }),
@@ -225,7 +231,8 @@ export const api = {
     request<ArtworkPreferences>("/api/artwork/preferences", "GET", undefined, signal),
   saveArtworkPreferences: (preferences: ArtworkPreferences) =>
     request<void>("/api/artwork/preferences", "PUT", preferences),
-  findIgdbMatches: (id: string) => request<IgdbMatch[]>(`/api/games/${encodeURIComponent(id)}/igdb/matches`),
+  findIgdbMatches: (id: string, search?: string) => request<IgdbMatch[]>(`/api/games/${encodeURIComponent(id)}/igdb/matches${search ? `?search=${encodeURIComponent(search)}` : ""}`),
+  previewIgdb: (id: string, matchId: number) => request<{ description: string | null; releaseDate: string | null; developers: string[]; publishers: string[]; genres: string[] }>(`/api/games/${encodeURIComponent(id)}/igdb/preview/${matchId}`),
   setIgdbMatch: (id: string, igdbId: number | null) => request<void>(`/api/games/${encodeURIComponent(id)}/igdb/match`, "PUT", { igdbId }),
   findArtwork: (id: string, slot: ArtworkSlot, provider: ArtworkProvider, signal: AbortSignal) =>
     request<ArtworkCandidate[]>(`${artworkPath(id, slot)}/options?provider=${provider}`, "GET", undefined, signal),

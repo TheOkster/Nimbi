@@ -1,5 +1,7 @@
+import CustomSelect from "./components/CustomSelect";
 import { FormEvent, useEffect, useMemo, useState, type SetStateAction } from "react";
 import Artwork from "./Artwork";
+import CsvImport from "./CsvImport";
 import { api } from "./api/client";
 import LibraryActivityCenter from "./components/LibraryActivityCenter";
 import { useLibrary } from "./context/LibraryContext";
@@ -71,7 +73,21 @@ export default function LibraryPage() {
   const setStatuses = (value: SetStateAction<string[]>) => updateView("statuses", value);
   const setSort = (value: SortMode) => updateView("sort", value);
   const setView = (value: ViewMode) => updateView("view", value);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState({ platforms: [] as string[], sources: [] as string[], formats: [] as string[], statuses: [] as string[] });
+  function openFilters() {
+    setDraftFilters({ platforms, sources, formats, statuses });
+    setFiltersOpen(true);
+  }
+  function toggleDraft(key: keyof typeof draftFilters, value: string) {
+    setDraftFilters(current => ({ ...current, [key]: current[key].includes(value) ? current[key].filter(item => item !== value) : [...current[key], value] }));
+  }
+  function applyFilters() {
+    setLibraryView(current => ({ ...current, ...draftFilters }));
+    setFiltersOpen(false);
+  }
   const [manualOpen, setManualOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(false);
   const [manual, setManual] = useState({
     name: "",
     platform: "",
@@ -110,6 +126,12 @@ export default function LibraryPage() {
       return new Date(right.addedAt || 0).getTime() - new Date(left.addedAt || 0).getTime();
     });
   }, [formats, games, platforms, sources, query, sort, statuses]);
+  const draftMatchCount = games.filter(game =>
+    game.name.toLowerCase().includes(query.toLowerCase())
+    && (!draftFilters.platforms.length || gamePlatforms(game).some(({ id }) => draftFilters.platforms.includes(id)))
+    && (!draftFilters.sources.length || gameSources(game).some(({ id }) => draftFilters.sources.includes(id)))
+    && (!draftFilters.formats.length || draftFilters.formats.includes(game.format ?? "Unknown"))
+    && (!draftFilters.statuses.length || draftFilters.statuses.includes(game.statusId))).length;
   const hasActiveFilters = Boolean(query.trim())
     || platforms.length > 0
     || sources.length > 0
@@ -209,54 +231,10 @@ export default function LibraryPage() {
 
   return (
     <main className="site-shell library-page">
-      <aside className="glass-sidebar">
-        <div>
-          <p className="side-kicker">Search</p>
-          <label className="glass-input">
-            <Icon name="search" />
-            <input
-              aria-label="Search games"
-              placeholder="Search games"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-        </div>
-
-        <FilterGroup
-          title="Platform"
-          options={platformOptions}
-          values={platforms}
-          onToggle={(value) => toggleFilter(value, platforms, setPlatforms)}
-        />
-        <FilterGroup
-          title="Source"
-          options={sourceOptions}
-          values={sources}
-          onToggle={(value) => toggleFilter(value, sources, setSources)}
-        />
-        <FilterGroup
-          title="Type"
-          options={formatOptions}
-          values={formats}
-          onToggle={(value) => toggleFilter(value, formats, setFormats)}
-        />
-        <FilterGroup
-          title="Status"
-          options={statusOptions}
-          values={statuses}
-          onToggle={(value) => toggleFilter(value, statuses, setStatuses)}
-        />
-
-        <button className="clear-button" disabled={!hasActiveFilters} onClick={clearFilters}>Clear filters</button>
-        <button className="steam-connect" onClick={openSettings}>
-          <Icon name="settings" />
-          <span><strong>Settings</strong><small>Accounts & integrations</small></span>
-        </button>
-        <button className="platform-connect" onClick={() => setManualOpen(true)}>
-          <Icon name="plus" />
-          <span><strong>Add a game manually</strong><small>Physical and digital copies</small></span>
-        </button>
+      <aside className="glass-sidebar library-rail">
+        <strong className="library-brand">Nimbi</strong>
+        <button className="rail-link active" aria-current="page"><Icon name="book" /><span>Library</span></button>
+        <button className="rail-link rail-settings" onClick={openSettings}><Icon name="settings" /><span>Settings</span></button>
       </aside>
 
       <section className="library-content">
@@ -265,7 +243,7 @@ export default function LibraryPage() {
           <div className="title-line">
             <h1>Game Library</h1>
             <span aria-live="polite">
-              {hasActiveFilters ? `${filtered.length} of ${games.length} games` : `${games.length} games`}
+              {hasActiveFilters ? `${filtered.length} of ${games.length} games` : `${games.length} ${games.length === 1 ? "game" : "games"}`}
             </span>
           </div>
           <div className="header-actions">
@@ -276,53 +254,60 @@ export default function LibraryPage() {
                 setSelectedGames(new Set());
               }}
             >
-              Select games
+              <Icon name="check-square" />Select games
             </button>
             <LibraryActivityCenter />
             <button className="glass-button" onClick={() => setManualOpen(true)}><Icon name="plus" />Add game</button>
-            <label className="sort-control">
-              <Icon name="sort" />
-              <select value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
-                <option>Recently added</option><option>Name A–Z</option><option>Most played</option>
-              </select>
-            </label>
-            <button
-              className={`icon-button ${view === "list" ? "active" : ""}`}
-              aria-label="Toggle library view"
-              onClick={() => setView(view === "grid" ? "list" : "grid")}
-            >
-              <Icon name="grid" />
-            </button>
+
           </div>
         </header>
 
-        <div className="library-divider" />
-
+        <div className="library-browse">
+          <label className="glass-input library-search"><Icon name="search" /><input aria-label="Search games" placeholder="Search games" value={query} onChange={event => setQuery(event.target.value)} /></label>
+          <div className="filter-anchor">
+            <button className="glass-button" aria-expanded={filtersOpen} onClick={() => filtersOpen ? setFiltersOpen(false) : openFilters()}><Icon name="filter" />Filters{platforms.length + sources.length + formats.length + statuses.length > 0 && <span className="filter-count">{platforms.length + sources.length + formats.length + statuses.length}</span>}</button>
+            {filtersOpen && <div className="library-filter-popover">
+              <div className="filter-heading"><strong>Filters</strong><button aria-label="Close filters" onClick={() => setFiltersOpen(false)}>×</button></div>
+              <FilterGroup title="Platform" options={platformOptions} values={draftFilters.platforms} onToggle={value => toggleDraft("platforms", value)} />
+              <FilterGroup title="Source" options={sourceOptions} values={draftFilters.sources} onToggle={value => toggleDraft("sources", value)} />
+              <FilterGroup title="Format" options={formatOptions} values={draftFilters.formats} onToggle={value => toggleDraft("formats", value)} />
+              <FilterGroup title="Status" options={statusOptions} values={draftFilters.statuses} onToggle={value => toggleDraft("statuses", value)} />
+              <div className="filter-footer"><span>{draftFilters.platforms.length + draftFilters.sources.length + draftFilters.formats.length + draftFilters.statuses.length} selected</span><button className="glass-button" onClick={applyFilters}>Show {draftMatchCount} {draftMatchCount === 1 ? "game" : "games"}</button></div>
+            </div>}
+          </div>
+          <label className="sort-control">
+              <CustomSelect aria-label="Sort games" value={sort} onChange={(event) => setSort(event.target.value as SortMode)}>
+                <option>Recently added</option><option>Name A–Z</option><option>Most played</option>
+              </CustomSelect>
+            </label>
+            <div className="library-view-switch" role="group" aria-label="Library view">
+              <button className={view === "grid" ? "active" : ""} aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => setView("grid")}><Icon name="grid" /></button>
+              <button className={view === "list" ? "active" : ""} aria-label="List view" aria-pressed={view === "list"} onClick={() => setView("list")}><Icon name="list" /></button>
+            </div>
+        </div>
         {hasActiveFilters && (
           <section className="active-filter-summary" aria-label="Active library filters">
-            <div>
-              <strong>{filtered.length} {filtered.length === 1 ? "match" : "matches"}</strong>
-              <span>Filters are applied to your library</span>
-            </div>
             <div className="active-filter-chips">
               {query.trim() && <FilterChip label={`Search: “${query.trim()}”`} onRemove={() => setQuery("")} />}
               {platforms.map((value) => (
-                <FilterChip key={`platform-${value}`} label={platformOptions.find((option) => option.value === value)?.label ?? value} onRemove={() => toggleFilter(value, platforms, setPlatforms)} />
+                <FilterChip key={`platform-${value}`} label={`Platform: ${platformOptions.find((option) => option.value === value)?.label ?? value}`} onRemove={() => toggleFilter(value, platforms, setPlatforms)} />
               ))}
               {sources.map((value) => (
-                <FilterChip key={`source-${value}`} label={sourceOptions.find((option) => option.value === value)?.label ?? value} onRemove={() => toggleFilter(value, sources, setSources)} />
+                <FilterChip key={`source-${value}`} label={`Source: ${sourceOptions.find((option) => option.value === value)?.label ?? value}`} onRemove={() => toggleFilter(value, sources, setSources)} />
               ))}
               {formats.map((value) => (
-                <FilterChip key={`format-${value}`} label={formatOptions.find(option => option.value === value)?.label ?? value}
+                <FilterChip key={`format-${value}`} label={`Format: ${formatOptions.find(option => option.value === value)?.label ?? value}`}
                   onRemove={() => toggleFilter(value, formats, setFormats)} />
               ))}
               {statuses.map((value) => (
-                <FilterChip key={`status-${value}`} label={libraryStatus(catalog, value).label} onRemove={() => toggleFilter(value, statuses, setStatuses)} />
+                <FilterChip key={`status-${value}`} label={`Status: ${libraryStatus(catalog, value).label}`} onRemove={() => toggleFilter(value, statuses, setStatuses)} />
               ))}
               <button className="clear-all-filters" onClick={clearFilters}>Clear all</button>
             </div>
           </section>
         )}
+
+        <div className="library-divider" />
 
         {bulkMode && (
           <section className="bulk-toolbar glass-panel">
@@ -370,19 +355,14 @@ export default function LibraryPage() {
               <div className="game-cover">
                 <Artwork game={game} />
                 {bulkMode && <span className="bulk-check">{selectedGames.has(id) ? "✓" : ""}</span>}
-                <span className={`source-badge ${game.source === "steam" ? "steam" : ""}`} title={platformLabels(game)}>
-                  {game.source === "steam" ? <Icon name="steam" /> : game.platforms.length > 1
-                    ? game.platforms.map(({ shortLabel }) => shortLabel).join(" · ") : platformLabels(game)}
-                </span>
+
               </div>
               <h2>{game.name}</h2>
+              <div className="tile-platform">{platformLabels(game)}{game.format && ` · ${game.format}`}</div>
               <div className="tile-meta">
-                <span style={{ color: status.accent }}>{status.label}</span>
-                {game.category !== "Uncategorized" && game.category !== status.label && (
-                  <><i /><span>{game.category}</span></>
-                )}
-                <i />
-                <span><Icon name="clock" />{formatGamePlaytime(game)}</span>
+                <span className="tile-status" data-status={status.id}>{status.label}</span>
+                <span className="tile-playtime"> · {formatGamePlaytime(game)}</span>
+                {game.achievementProgress && game.achievementProgress.total > 0 && <span className="tile-achievements" aria-label={`${game.achievementProgress.unlocked} of ${game.achievementProgress.total} achievements unlocked`}><Icon name="trophy" />{Math.round(game.achievementProgress.unlocked * 100 / game.achievementProgress.total)}%</span>}
               </div>
             </button>
             );
@@ -400,47 +380,49 @@ export default function LibraryPage() {
         {!!games.length && !filtered.length && <div className="empty"><h2>No games found</h2><p>Try another filter.</p></div>}
       </section>
 
+      {csvOpen && <CsvImport close={() => setCsvOpen(false)} />}
       {manualOpen && (
         <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setManualOpen(false)}>
           <section className="steam-modal" role="dialog" aria-modal="true">
             <button className="modal-close" onClick={() => setManualOpen(false)}>×</button>
             <p className="side-kicker">Manual import</p>
             <h2>Add a game</h2>
+            <button type="button" onClick={() => { setManualOpen(false); setCsvOpen(true); }}>Import CSV</button>
             <form onSubmit={addManualGame}>
               <label>Game title<input required value={manual.name} onChange={(event) => setManual({ ...manual, name: event.target.value })} /></label>
               <div className="manual-row">
                 <label>
                   Platform
-                  <select
+                  <CustomSelect
                     required
                     value={manual.platform}
                     onChange={(event) => setManual({ ...manual, platform: event.target.value })}
                   >
                     <option value="" disabled>Choose platform</option>
                     {catalog.platforms.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                  </select>
+                  </CustomSelect>
                 </label>
                 <label>
                   Format
-                  <select
+                  <CustomSelect
                     value={manual.format ?? ""}
                     onChange={(event) => setManual({ ...manual, format: (event.target.value || null) as CopyFormat | null })}
                   >
                     <option value="">Unspecified</option>{catalog.formats.map(item => <option key={item.id} value={item.label}>{item.label}</option>)}
-                  </select>
+                  </CustomSelect>
                 </label>
               </div>
               <label>
                 Storefront
-                <select value={manual.storefrontId} onChange={(event) => setManual({ ...manual, storefrontId: event.target.value })}>
+                <CustomSelect value={manual.storefrontId} onChange={(event) => setManual({ ...manual, storefrontId: event.target.value })}>
                   {catalog.storefronts.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-                </select>
+                </CustomSelect>
               </label>
               <label>
                 Cover image URL <small>Optional</small>
                 <input type="url" value={manual.cover} onChange={(event) => setManual({ ...manual, cover: event.target.value })} />
               </label>
-              <button disabled={saving}>Add to library</button>
+              <button disabled={saving || !manual.platform}>Add to library</button>
             </form>
           </section>
         </div>
@@ -462,7 +444,7 @@ function FilterGroup({
 }) {
   return (
     <fieldset className="filter-group">
-      <legend><span>{title}</span><small>{values.length ? `${values.length} selected` : "Any"}</small></legend>
+      <legend><span>{title}</span></legend>
       {options.map((option) => (
         <button
           type="button"
@@ -482,5 +464,5 @@ function FilterGroup({
 }
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
-  return <button onClick={onRemove}><span>{label}</span><b aria-hidden="true">×</b></button>;
+  return <button aria-label={`Remove ${label} filter`} onClick={onRemove}><span>{label}</span></button>;
 }

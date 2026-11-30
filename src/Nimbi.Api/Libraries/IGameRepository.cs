@@ -18,7 +18,9 @@ public interface IGameRepository
     bool ApplySteamMetadata(Guid id, uint appId, GameMetadataPatch patch, uint? storeAppId = null);
     bool ApplyStoreActivity(Guid copyId, StoreGameActivity activity);
     Guid CreateManual(CreateManualGame request);
+    int ImportManual(IReadOnlyList<CreateManualGame> requests);
     bool EditDetails(Guid id, EditGameDetails request);
+    bool EditFull(Guid id, EditGameFull request);
     bool EditPersonal(Guid id, EditGamePersonal request);
     bool EditPlaytime(Guid id, EditGamePlaytime request);
     bool Categorize(CategorizeGames request);
