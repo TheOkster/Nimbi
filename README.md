@@ -1,6 +1,17 @@
 # Nimbi
 
-A multi-source game library with a C# API and TypeScript React client. It includes grid and list views, manual games, bulk categorization, game details, achievements, notes, ratings, tags, and connection settings.
+I'm not going to lie and say this wasn't largely vibe-coded. 
+This is an app meant to help assist with managing your game library.I
+
+t's built with a C# API and TypeScript React client with support for Steam, Epic Games, Battle.NET, Nintendo eShop, PlayStation, Xbox, Amazon Games, Humble Bundle, Ubisoft Connect, EA Games, and Manual game adding.
+
+The program does work end-to-end but I need to fix the UI in a few place sand add test cases. Feel free to use though!
+
+Most of the code is under LICENSE.md but this does not pertain to the image assets. I will later upload replacement assets that can be under it.
+
+
+The rest of this README is largely AI generated.
+
 
 SQLite is the source of truth for library records and imports. The API migrates an existing `local-library.json` once, in a transaction, and keeps the original file as a backup. The React client reads library summaries and fetches full game details by Nimbi ID.
 
