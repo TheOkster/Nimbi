@@ -3,7 +3,7 @@
 I'm not going to lie and say this wasn't largely vibe-coded. 
 This is an app meant to help assist with managing your game library.I
 
-t's built with a C# API and TypeScript React client with support for Steam, Epic Games, Battle.NET, Nintendo eShop, PlayStation, Xbox, Amazon Games, Humble Bundle, Ubisoft Connect, EA Games, and Manual game adding.
+It's built with a C# API and TypeScript React client with support for Steam, Epic Games, Battle.NET, Nintendo eShop, PlayStation, Xbox, Amazon Games, Humble Bundle, Ubisoft Connect, EA Games, and Manual game adding.
 
 The program does work end-to-end but I need to fix the UI in a few place sand add test cases. Feel free to use though!
 
