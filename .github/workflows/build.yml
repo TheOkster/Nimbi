@@ -1,0 +1,92 @@
+name: Build macOS app
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - name: Import signing certificate
+        if: github.event_name != 'pull_request'
+        env:
+          CERTIFICATE_P12_BASE64: ${{ secrets.MAC_SIGNING_CERT }}
+          CERTIFICATE_P12_PASSWORD: ${{ secrets.MAC_SIGNING_PASSWORD }}
+          SIGNING_IDENTITY: ${{ secrets.MAC_SIGNING_IDENTITY }}
+        run: |
+          if [[ -z "$CERTIFICATE_P12_BASE64" ]]; then
+            echo "No signing certificate configured. The build will use ad hoc signing."
+            exit 0
+          fi
+          if [[ -z "$SIGNING_IDENTITY" || -z "$CERTIFICATE_P12_PASSWORD" ]]; then
+            echo "Set the signing identity name and certificate password secrets."
+            exit 1
+          fi
+
+          KEYCHAIN_PATH="$RUNNER_TEMP/nimbi-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          CERTIFICATE_PATH="$RUNNER_TEMP/nimbi-signing.p12"
+          printf '%s' "$CERTIFICATE_P12_BASE64" | base64 -D > "$CERTIFICATE_PATH"
+
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERTIFICATE_PATH" -k "$KEYCHAIN_PATH" \
+            -P "$CERTIFICATE_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s \
+            -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH" login.keychain-db
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH" | tee "$RUNNER_TEMP/signing-identities.txt"
+          if ! grep -F "$SIGNING_IDENTITY" "$RUNNER_TEMP/signing-identities.txt"; then
+            echo "The configured signing identity was not found in the imported certificate."
+            exit 1
+          fi
+      - name: Build macOS app
+        env:
+          NIMBI_SIGNING_IDENTITY: ${{ github.event_name != 'pull_request' && secrets.MAC_SIGNING_IDENTITY || '' }}
+        run: ./scripts/build-macos.sh
+      - name: Package app
+        run: ditto -c -k --sequesterRsrc --keepParent artifacts/Nimbi.app artifacts/Nimbi-macos.zip
+      - name: Save build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nimbi-macos
+          path: artifacts/Nimbi-macos.zip
+          if-no-files-found: error
+          retention-days: 30
+      - name: Remove signing keychain
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/nimbi-signing.keychain-db" || true
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download app artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: Nimbi-macos
+          path: artifacts
+      - name: Attach app to GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" artifacts/Nimbi-macos.zip --generate-notes

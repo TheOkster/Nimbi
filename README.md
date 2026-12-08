@@ -82,7 +82,9 @@ Build a self-contained `Nimbi.app` for the current Mac architecture:
 open artifacts/Nimbi.app
 ```
 
-To reuse the same Apple Development signing identity across local builds, pass its name or fingerprint as `NIMBI_SIGNING_IDENTITY`. Run `security find-identity -v -p codesigning` to list the identities available on your Mac. Independent files are signed in parallel using four workers by default; set `NIMBI_SIGNING_JOBS` to a value from 1 to 32 to change the concurrency. The build prints signing and signature verification times.
+GitHub Actions builds the macOS app for pushes to `main`, pull requests, and manual runs. Download the zipped app from the workflow run's **Artifacts** section. Pushing a version tag such as `v0.2.0` also creates a GitHub Release with the app attached.
+
+To use an existing signing identity locally, pass its name or fingerprint as `NIMBI_SIGNING_IDENTITY`. Run `security find-identity -v -p codesigning` to list identities available on your Mac. For GitHub Actions, export the identity with its private key from Keychain Access as a password-protected `.p12`. Add its base64-encoded contents, export password, and identity name as the repository secrets `MAC_SIGNING_CERT`, `MAC_SIGNING_PASSWORD`, and `MAC_SIGNING_IDENTITY`. The workflow imports that same identity for builds. Without those secrets, it uses ad hoc signing. Independent files are signed in parallel using four workers by default; set `NIMBI_SIGNING_JOBS` to a value from 1 to 32 to change the concurrency. The build prints signing and signature verification times.
 
 Desktop data is stored in `~/Library/Application Support/Nimbi`. When first launched from a repository checkout, the desktop host uses SQLite's backup API to copy an existing development library if the desktop database does not exist. Set `NIMBI_DATA_DIR` to use a different data directory. Building the app only creates the bundle.
 
