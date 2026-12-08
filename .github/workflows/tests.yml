@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  fresh-library:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -16,7 +16,15 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.100'
-      - name: API - Newly created library starts with no games
-        run: node --test --test-name-pattern='Newly created library starts with no games' tests/api.test.mjs
-      - name: API - Manual import saves games and rejects an invalid batch
-        run: node --test --test-name-pattern='Manual import saves games and rejects an invalid batch' tests/api.test.mjs
+      - run: node --test --test-name-pattern='Newly created library starts with no games' tests/api.test.mjs
+  manual-import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.100'
+      - run: node --test --test-name-pattern='Manual import saves games and rejects an invalid batch' tests/api.test.mjs
