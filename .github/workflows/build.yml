@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.100'
+      - name: Install web dependencies
+        run: npm ci --prefix web
       - name: Import signing certificate
         if: github.event_name != 'pull_request'
         env:
