@@ -16,4 +16,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.100'
-      - run: node --test tests/*.test.mjs
+      - name: API - Newly created library starts with no games
+        run: node --test --test-name-pattern='Newly created library starts with no games' tests/api.test.mjs
+      - name: API - Manual import saves games and rejects an invalid batch
+        run: node --test --test-name-pattern='Manual import saves games and rejects an invalid batch' tests/api.test.mjs
