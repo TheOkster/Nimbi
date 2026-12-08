@@ -27,6 +27,16 @@ A **Game** is the canonical title in your library and has a stable Nimbi UUID. A
 - **Web:** Vite + React + TypeScript (`web`)
 - **Data:** SQLite (`Data/nimbi.db`) for games, copies, catalogs, achievements, and Steam connection state.
 
+## Tests
+
+Run the tests with Node 20 or later and the .NET SDK specified in `global.json`:
+
+```bash
+node --test tests/*.test.mjs
+```
+
+GitHub Actions runs these tests on pushes and pull requests.
+
 ## Run locally
 
 You need Node 20+ and the .NET 8 SDK. If the SDK is user-local:
